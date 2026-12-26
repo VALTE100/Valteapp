@@ -418,7 +418,7 @@ internal fun CountingRowItem(
     val animatedRowTotal = rememberAnimatedMinorValue(rowTotalMinor, reducedMotion, 260)
 
     val rowBg by animateColorAsState(
-        targetValue = if (isFocused) CountingTokens.SurfaceSoft else CountingTokens.Background,
+        targetValue = if (isFocused) CountingTokens.Purple50 else CountingTokens.Background,
         animationSpec = tween(160, easing = CountingTokens.StateEasing),
         label = "row_bg"
     )
@@ -461,11 +461,11 @@ internal fun CountingRowItem(
                 }
             }
             .height(rowHeightDp.dp)
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Left: Denomination
-        Column(modifier = Modifier.width(72.dp)) {
+        Column(modifier = Modifier.width(78.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
                     text = "ETB",
@@ -513,7 +513,7 @@ internal fun CountingRowItem(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(30.dp)
+                        .size(38.dp)
                         .clip(RoundedCornerShape(percent = 50))
                         .background(if (count > 0L) CountingTokens.Purple50 else CountingTokens.SurfaceSoft)
                         .border(
@@ -539,8 +539,8 @@ internal fun CountingRowItem(
             ) {
                 Box(
                     modifier = Modifier
-                        .width(64.dp)
-                        .height(46.dp)
+                        .width(70.dp)
+                        .height(52.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(inputBg)
                         .border(
@@ -668,7 +668,11 @@ internal fun CountingRowItem(
             textAlign = TextAlign.End,
             maxLines = 1,
             style = TextStyle(fontFeatureSettings = "tnum"),
-            modifier = Modifier.width(86.dp)
+            modifier = Modifier
+                .width(88.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(if (rowTotalMinor > 0L) CountingTokens.Purple50 else Color.Transparent)
+                .padding(horizontal = 8.dp, vertical = 10.dp)
         )
     }
 }
@@ -688,20 +692,21 @@ internal fun CountingStickyBottomBar(
     onButtonClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val barShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    val barShape = RoundedCornerShape(24.dp)
 
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp)
             .shadow(
-                elevation = 16.dp,
+                elevation = 8.dp,
                 shape = barShape,
-                ambientColor = CountingTokens.Purple700.copy(alpha = 0.10f),
-                spotColor = CountingTokens.Purple700.copy(alpha = 0.14f)
+                ambientColor = CountingTokens.Purple700.copy(alpha = 0.08f),
+                spotColor = CountingTokens.Purple700.copy(alpha = 0.10f)
             )
             .clip(barShape)
-            .background(CountingTokens.Background)
-            .padding(horizontal = 20.dp, vertical = 14.dp)
+            .background(CountingTokens.Purple50)
+            .padding(horizontal = 16.dp, vertical = 16.dp)
     ) {
         if (totalLabel != null && totalMinor != null) {
             val animatedTotal = rememberAnimatedMinorValue(totalMinor, reducedMotion, 300)
@@ -715,14 +720,14 @@ internal fun CountingStickyBottomBar(
                         text = totalLabel,
                         fontFamily = ValteSansFamily,
                         fontWeight = FontWeight.Medium,
-                        fontSize = 12.sp,
+                        fontSize = 13.sp,
                         color = CountingTokens.TextSecondary,
                         maxLines = 1
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     AnimatedMoneyText(
                         minorUnits = animatedTotal,
-                        fontSize = 21.sp,
+                        fontSize = 23.sp,
                         color = CountingTokens.TextPrimary,
                         modifier = if (totalTestTag != null) Modifier.testTag(totalTestTag) else Modifier
                     )
@@ -732,7 +737,7 @@ internal fun CountingStickyBottomBar(
                     text = buttonText,
                     isLoading = isLoading,
                     onClick = onButtonClick,
-                    modifier = Modifier.width(154.dp),
+                    modifier = Modifier.width(164.dp),
                     testTag = buttonTestTag
                 )
             }
