@@ -1,5 +1,6 @@
 package com.example.data.auth
 
+import com.example.data.firebase.FirebaseEnvironment
 import com.example.domain.DEFAULT_BRANCH_NAME
 import com.example.domain.DemoUser
 import com.google.firebase.auth.FirebaseAuth
@@ -16,6 +17,7 @@ class FirebaseAuthService(
 
     override suspend fun signInWithEmail(username: String, password: String): Result<AuthSession> =
         runCatching {
+            FirebaseEnvironment.requireStagingProject()
             val email = username.trim()
             require(email.contains("@")) { "Use the email address registered to your VALTE account." }
             require(password.isNotEmpty()) { "Enter your password." }
@@ -29,6 +31,7 @@ class FirebaseAuthService(
         email: String,
         password: String
     ): Result<AuthSession> = runCatching {
+        FirebaseEnvironment.requireStagingProject()
         val cleanName = fullName.trim()
         val cleanEmail = email.trim()
         require(cleanName.length >= 2) { "Enter your full name." }
@@ -48,10 +51,10 @@ class FirebaseAuthService(
         )
 
     override suspend fun currentSession(): AuthSession? =
-        firebaseAuth.currentUser?.toAuthSession()
+        if (FirebaseEnvironment.isStagingProject()) firebaseAuth.currentUser?.toAuthSession() else null
 
     override fun signOut() {
-        firebaseAuth.signOut()
+        if (FirebaseEnvironment.isStagingProject()) firebaseAuth.signOut()
     }
 
     private fun com.google.firebase.auth.FirebaseUser.toAuthSession(
