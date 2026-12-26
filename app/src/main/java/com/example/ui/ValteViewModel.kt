@@ -698,16 +698,6 @@ class ValteViewModel(
         }
     }
 
-    private suspend fun syncCloudIfSignedIn(): String? {
-        val uid = inMemoryAuthSession?.firebaseUid ?: return null
-        return try {
-            cloudSyncService?.sync(uid, _uiState.value.branchName, repository)
-            "Cloud backup complete."
-        } catch (_: Exception) {
-            "Saved on this phone. Cloud backup will retry when internet is available."
-        }
-    }
-
     fun clearFeedback() {
         _uiState.update { it.copy(feedbackMessage = null) }
     }
