@@ -66,6 +66,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -249,17 +250,33 @@ internal fun LoginWaveHeader(
                 )
             )
 
-            // Soft subtle specular highlights inside header (8% opacity)
+            // Soft subtle specular highlights, precision ring & dot-matrix accents
             drawCircle(
                 color = Color.White.copy(alpha = 0.08f),
                 radius = w * 0.36f,
                 center = Offset(w * 0.88f + dx * 0.5f, h * 0.20f)
             )
             drawCircle(
+                color = Color.White.copy(alpha = 0.12f),
+                radius = w * 0.24f,
+                center = Offset(w * 0.88f + dx * 0.5f, h * 0.20f),
+                style = Stroke(width = 1.3.dp.toPx())
+            )
+            drawCircle(
                 color = Color.White.copy(alpha = 0.06f),
                 radius = w * 0.28f,
                 center = Offset(w * 0.14f - dx * 0.4f, h * 0.68f)
             )
+            val dotSpacing = 15.dp.toPx()
+            for (r in 0 until 3) {
+                for (c in 0 until 5) {
+                    drawCircle(
+                        color = Color.White.copy(alpha = (0.20f - c * 0.03f - r * 0.03f).coerceAtLeast(0.04f)),
+                        radius = 1.5.dp.toPx(),
+                        center = Offset(w * 0.08f + c * dotSpacing, statusTop.toPx() + 18.dp.toPx() + r * dotSpacing)
+                    )
+                }
+            }
         }
 
         // Logo & wordmark vertically centered inside the purple area, using Plus Jakarta Sans
