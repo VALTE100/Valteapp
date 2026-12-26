@@ -147,7 +147,7 @@ class ValteViewModel(
             val workingDate = if (storedDate < today) today else storedDate
             repository.setActiveWorkingDate(workingDate)
             restoredSession?.firebaseUid?.let { uid ->
-                runCatching { withTimeoutOrNull(5_000L) { cloudSyncService?.sync(uid, branch, repository) } }
+                runCatching { withTimeoutOrNull(5_000L) { cloudSyncService?.sync(uid, storageBranchKey(branch), repository) } }
             }
 
             observeHistory(branch)
@@ -156,7 +156,7 @@ class ValteViewModel(
             _uiState.update {
                 it.copy(
                     user = activeUser,
-                    branchName = branch,
+                    branchName = storageBranchKey(branch),
                     workingDate = workingDate,
                     isReady = true
                 )
@@ -173,10 +173,13 @@ class ValteViewModel(
         }
     }
 
+    private fun storageBranchKey(branchName: String): String =
+        inMemoryAuthSession?.firebaseUid?.let { "$branchName#$it" } ?: branchName
+
     private fun observeHistory(branchName: String) {
         historyJob?.cancel()
         historyJob = viewModelScope.launch {
-            repository.observeDailyHistory(branchName).collect { list ->
+            repository.observeDailyHistory(storageBranchKey(branchName)).collect { list ->
                 _uiState.update { it.copy(historyRecords = list) }
             }
         }
@@ -185,7 +188,7 @@ class ValteViewModel(
     private fun observeAudit(branchName: String, businessDate: String) {
         auditJob?.cancel()
         auditJob = viewModelScope.launch {
-            repository.observeAuditForDate(branchName, businessDate).collect { entries ->
+            repository.observeAuditForDate(storageBranchKey(branchName), businessDate).collect { entries ->
                 _uiState.update { it.copy(selectedDateAudit = entries) }
             }
         }
@@ -197,9 +200,9 @@ class ValteViewModel(
      */
     private suspend fun loadWorkingStateForDate(branchName: String, businessDate: String) {
         val working = workingStateWriteMutex.withLock {
-            repository.loadWorkingState(branchName)
+            repository.loadWorkingState(storageBranchKey(branchName))
         }
-        val existingHistory = repository.getDailyHistory(branchName, businessDate)
+        val existingHistory = repository.getDailyHistory(storageBranchKey(branchName), businessDate)
         _uiState.update {
             it.copy(
                 branchName = branchName,
@@ -222,7 +225,7 @@ class ValteViewModel(
     private fun schedulePersistWorkingState() {
         val state = _uiState.value
         val snapshot = WorkingStateSnapshot(
-            branchName = state.branchName,
+            branchName = storageBranchKey(state.branchName),
             bundleCounts = state.bundleCounts.toMap(),
             pettyCounts = state.pettyCounts.toMap(),
             previousEndingBalanceMinor = state.previousEndingBalanceMinor,
@@ -240,7 +243,7 @@ class ValteViewModel(
     private suspend fun persistWorkingStateNow() {
         val state = _uiState.value
         val snapshot = WorkingStateSnapshot(
-            branchName = state.branchName,
+            branchName = storageBranchKey(state.branchName),
             bundleCounts = state.bundleCounts.toMap(),
             pettyCounts = state.pettyCounts.toMap(),
             previousEndingBalanceMinor = state.previousEndingBalanceMinor,
@@ -293,7 +296,7 @@ class ValteViewModel(
                 inMemoryAuthSession = session
                 val user = session.user
                 session.firebaseUid?.let { uid ->
-                    runCatching { withTimeoutOrNull(5_000L) { cloudSyncService?.sync(uid, user.branchName, repository) } }
+                    runCatching { withTimeoutOrNull(5_000L) { cloudSyncService?.sync(uid, storageBranchKey(user.branchName), repository) } }
                 }
                 val workingDate = repository.getActiveWorkingDate()
                 observeHistory(user.branchName)
@@ -572,7 +575,7 @@ class ValteViewModel(
             _uiState.update { it.copy(isBusy = true) }
             persistWorkingStateNow()
             val saved = repository.saveDailyHistory(
-                branchName = state.branchName,
+                branchName = storageBranchKey(state.branchName),
                 businessDate = state.workingDate,
                 finalBalanceMinor = state.calculatedBalanceMinor
             )
@@ -604,7 +607,7 @@ class ValteViewModel(
             _uiState.update { it.copy(isBusy = true) }
             persistWorkingStateNow()
             val saved = repository.saveDailyHistory(
-                branchName = state.branchName,
+                branchName = storageBranchKey(state.branchName),
                 businessDate = state.workingDate,
                 finalBalanceMinor = state.calculatedBalanceMinor
             )
@@ -623,9 +626,9 @@ class ValteViewModel(
     fun deleteHistoryEntry(businessDate: String) {
         viewModelScope.launch {
             val branch = _uiState.value.branchName
-            repository.deleteDailyHistory(branch, businessDate)
+            repository.deleteDailyHistory(storageBranchKey(branch), businessDate)
             inMemoryAuthSession?.firebaseUid?.let { uid ->
-                runCatching { cloudSyncService?.deleteHistory(uid, branch, businessDate) }
+                runCatching { cloudSyncService?.deleteHistory(uid, storageBranchKey(branch), businessDate) }
             }
             _uiState.update { state ->
                 val isCurrentDate = state.workingDate == businessDate
@@ -659,13 +662,13 @@ class ValteViewModel(
             val state = _uiState.value
             val branch = state.branchName
             val nextDate = DateUtils.nextCalendarDayIso(state.workingDate)
-            val savedForCurrent = repository.getDailyHistory(branch, state.workingDate)
+            val savedForCurrent = repository.getDailyHistory(storageBranchKey(branch), state.workingDate)
             val nextPreviousBalance = savedForCurrent?.finalBalanceMinor ?: state.previousEndingBalanceMinor
 
             repository.setActiveWorkingDate(nextDate)
             // Preserve bundleCounts, pettyCounts, creditMinor, and debitMinor intact.
             val updatedWorking = WorkingStateSnapshot(
-                branchName = branch,
+                branchName = storageBranchKey(branch),
                 bundleCounts = state.bundleCounts.toMap(),
                 pettyCounts = state.pettyCounts.toMap(),
                 previousEndingBalanceMinor = nextPreviousBalance,
@@ -677,7 +680,7 @@ class ValteViewModel(
                 repository.saveWorkingState(updatedWorking)
             }
 
-            val nextDateHistory = repository.getDailyHistory(branch, nextDate)
+            val nextDateHistory = repository.getDailyHistory(storageBranchKey(branch), nextDate)
             _uiState.update {
                 it.copy(
                     workingDate = nextDate,
@@ -695,7 +698,7 @@ class ValteViewModel(
         val uid = inMemoryAuthSession?.firebaseUid ?: return null
         return try {
             val completed = withTimeoutOrNull(5_000L) {
-                cloudSyncService?.sync(uid, _uiState.value.branchName, repository)
+                cloudSyncService?.sync(uid, storageBranchKey(_uiState.value.branchName), repository)
                 true
             } ?: false
             if (completed) "Cloud backup complete."
