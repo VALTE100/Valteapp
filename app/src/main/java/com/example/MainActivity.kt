@@ -72,7 +72,7 @@ class MainActivity : ComponentActivity() {
             workingStateDao = db.workingStateDao(),
             dailyHistoryDao = db.dailyHistoryDao()
         )
-        val authService = FirebaseAuthService()
+        val authService = FirebaseAuthService(activity = this)
         val cloudSyncService = FirebaseCloudSync()
         val factory = ValteViewModelFactory(repository, authService, cloudSyncService)
 
