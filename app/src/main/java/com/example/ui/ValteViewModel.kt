@@ -692,8 +692,12 @@ class ValteViewModel(
     private suspend fun syncCloudIfSignedIn(): String? {
         val uid = inMemoryAuthSession?.firebaseUid ?: return null
         return try {
-            withTimeoutOrNull(5_000L) { cloudSyncService?.sync(uid, _uiState.value.branchName, repository) }
-            "Cloud backup complete."
+            val completed = withTimeoutOrNull(5_000L) {
+                cloudSyncService?.sync(uid, _uiState.value.branchName, repository)
+                true
+            } ?: false
+            if (completed) "Cloud backup complete."
+            else "Saved on this phone. Cloud sync will continue when internet is available."
         } catch (_: Exception) {
             "Saved on this phone. Cloud backup will retry when internet is available."
         }
