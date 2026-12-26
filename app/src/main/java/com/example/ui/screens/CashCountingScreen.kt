@@ -155,29 +155,56 @@ fun CashCountingScreen(
                 onClearCounts = { showClearConfirmDialog = true }
             )
 
-            // Quiet branch + date + step helper strip
-            Column(
+            // Branch and working-date card
+            Surface(
                 modifier = Modifier
                     .widthIn(max = 560.dp)
                     .fillMaxWidth()
                     .align(Alignment.CenterHorizontally)
-                    .padding(horizontal = 24.dp, vertical = 6.dp)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                shape = RoundedCornerShape(20.dp),
+                color = Color.White,
+                shadowElevation = 3.dp,
+                border = androidx.compose.foundation.BorderStroke(1.dp, CountingTokens.Border)
             ) {
-                Text(
-                    text = "${state.branchName}  ·  ${DateUtils.formatDisplayDate(state.workingDate)}",
-                    fontFamily = ValteSansFamily,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 13.sp,
-                    color = CountingTokens.TextSecondary
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = currentStep.helper,
-                    fontFamily = ValteSansFamily,
-                    fontWeight = FontWeight.Normal,
-                    fontSize = 14.sp,
-                    color = CountingTokens.TextSecondary
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(CountingTokens.Purple50),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "▦",
+                            fontFamily = ValteSansFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 23.sp,
+                            color = CountingTokens.Purple600
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "${state.branchName}  ·  ${DateUtils.formatDisplayDate(state.workingDate)}",
+                            fontFamily = ValteSansFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp,
+                            color = CountingTokens.TextPrimary
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = currentStep.helper,
+                            fontFamily = ValteSansFamily,
+                            fontWeight = FontWeight.Normal,
+                            fontSize = 13.sp,
+                            color = CountingTokens.TextSecondary
+                        )
+                    }
+                }
             }
 
             HorizontalDivider(color = CountingTokens.Border, thickness = 1.dp)
@@ -451,19 +478,28 @@ fun CashCountingScreen(
 
 @Composable
 private fun PettyGroupStickyHeader(title: String) {
-    Box(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(CountingTokens.SurfaceSoft)
-            .padding(horizontal = 24.dp, vertical = 10.dp)
+            .background(CountingTokens.Purple50)
+            .padding(horizontal = 20.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
+        Box(
+            modifier = Modifier
+                .width(4.dp)
+                .height(18.dp)
+                .clip(RoundedCornerShape(percent = 50))
+                .background(CountingTokens.Purple600)
+        )
+        Spacer(modifier = Modifier.width(10.dp))
         Text(
             text = title,
             fontFamily = ValteSansFamily,
             fontWeight = FontWeight.Bold,
             fontSize = 12.sp,
-            letterSpacing = 0.72.sp,
-            color = CountingTokens.TextSecondary
+            letterSpacing = 0.8.sp,
+            color = CountingTokens.Purple700
         )
     }
 }
