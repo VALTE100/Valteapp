@@ -1,5 +1,6 @@
 package com.example.data.sync
 
+import com.example.data.firebase.FirebaseEnvironment
 import com.example.data.repository.ValteRepository
 import com.example.domain.WorkingStateSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
@@ -25,6 +26,7 @@ class FirebaseCloudSync(
         branchName: String,
         repository: ValteRepository
     ) {
+        FirebaseEnvironment.requireStagingProject()
         val branch = firestore.collection("users").document(uid)
             .collection("branches").document(branchName)
 
@@ -78,6 +80,7 @@ class FirebaseCloudSync(
         branchName: String,
         businessDate: String
     ) {
+        FirebaseEnvironment.requireStagingProject()
         firestore.collection("users").document(uid)
             .collection("branches").document(branchName)
             .collection("dailyHistory").document(businessDate)
