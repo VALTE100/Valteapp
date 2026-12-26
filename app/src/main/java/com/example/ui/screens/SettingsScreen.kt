@@ -23,7 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.SupportAgent
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -141,7 +141,7 @@ fun SettingsScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.SupportAgent,
+                                imageVector = Icons.Outlined.Person,
                                 contentDescription = null,
                                 tint = SettingsTokens.Purple600,
                                 modifier = Modifier.size(22.dp)
@@ -152,7 +152,7 @@ fun SettingsScreen(
 
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Developer & Support",
+                                text = "Developer",
                                 fontFamily = ValteSansFamily,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 15.sp,
@@ -160,7 +160,7 @@ fun SettingsScreen(
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "About, contact, and technical help",
+                                text = "Meet the creator of VALTE",
                                 fontFamily = ValteSansFamily,
                                 fontWeight = FontWeight.Normal,
                                 fontSize = 13.sp,
@@ -170,7 +170,7 @@ fun SettingsScreen(
 
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = "Open Developer and Support",
+                            contentDescription = "Open Developer profile",
                             tint = SettingsTokens.TextSecondary
                         )
                     }

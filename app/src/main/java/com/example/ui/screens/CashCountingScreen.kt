@@ -9,46 +9,49 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import com.example.domain.BUNDLE_DENOMINATIONS
 import com.example.domain.CashCalculator
@@ -57,13 +60,20 @@ import com.example.domain.EtbFormatter
 import com.example.domain.PETTY_DENOMINATIONS
 import com.example.ui.ValteUiState
 import com.example.ui.theme.ValteSansFamily
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
-private enum class CashCountingStep(val index: Int, val title: String, val helper: String) {
-    BUNDLE(0, "Bundle Cash", "One bundle = 1,000 notes."),
-    PETTY(1, "Petty Cash", "Individual notes and coins.")
+private enum class CashCountingStep(
+    val index: Int,
+    val title: String,
+    val helper: String,
+    val quantityColumnLabel: String
+) {
+    BUNDLE(0, "Bundle Cash", "One bundle = 1,000 notes.", "Bundles"),
+    PETTY(1, "Petty Cash", "Individual notes and coins.", "Quantity")
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun CashCountingScreen(
     state: ValteUiState,
@@ -77,7 +87,7 @@ fun CashCountingScreen(
     onSaveAndContinue: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // Keep status bar icons crisp white on the purple wave app bar, restoring on leave.
+    // Keep status bar icons crisp white on the purple gradient app bar, restoring on leave.
     val view = LocalView.current
     DisposableEffect(view) {
         val window = (view.context as? Activity)?.window
@@ -93,11 +103,16 @@ fun CashCountingScreen(
 
     val haptics = LocalHapticFeedback.current
     val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val scope = rememberCoroutineScope()
     val reducedMotion = rememberCountingReducedMotion()
     val slide16Px = with(LocalDensity.current) { 16.dp.toPx() }
 
     var currentStep by rememberSaveable { mutableStateOf(CashCountingStep.BUNDLE) }
     var showClearConfirmDialog by remember { mutableStateOf(false) }
+
+    val bundleListState = rememberLazyListState()
+    val pettyListState = rememberLazyListState()
 
     val goToStep: (CashCountingStep) -> Unit = { target ->
         if (target != currentStep) {
@@ -117,15 +132,30 @@ fun CashCountingScreen(
     }
     BackHandler(onBack = handleBack)
 
+    // Smoothly scroll so the focused row sits as the SECOND visible row,
+    // keeping upcoming rows visible above the keyboard and bottom bar.
+    val scrollRowToSecond: (LazyListState, Int) -> Unit = { listState, itemIndex ->
+        scope.launch {
+            delay(120L)
+            val targetIndex = (itemIndex - 1).coerceAtLeast(0)
+            if (reducedMotion) {
+                listState.scrollToItem(targetIndex)
+            } else {
+                listState.animateScrollToItem(targetIndex)
+            }
+        }
+    }
+
     // Pre-split Petty Cash denominations into BIRR (>= 1 ETB) and SANTIM (< 1 ETB).
     val birrDenominations = remember { PETTY_DENOMINATIONS.filter { it.minorValue >= 1_00L } }
     val santimDenominations = remember { PETTY_DENOMINATIONS.filter { it.minorValue < 1_00L } }
 
-    // Focus requesters for fast keyboard-first Next/Done traversal.
+    // Focus requesters for keyboard-first Next/Done traversal (no auto-focus on first entry).
     val bundleRequesters = remember { List(BUNDLE_DENOMINATIONS.size) { FocusRequester() } }
     val pettyRequesters = remember { List(PETTY_DENOMINATIONS.size) { FocusRequester() } }
+    val saveContinueFocusRequester = remember { FocusRequester() }
 
-    // Memoised totals updated immediately on every keystroke.
+    // Memoised totals updated immediately on every keystroke in integer minor units (santim).
     val bundleTotalMinor = remember(state.bundleCounts) {
         CashCalculator.totalBundleCashMinor(state.bundleCounts)
     }
@@ -133,56 +163,30 @@ fun CashCountingScreen(
         CashCalculator.totalPettyCashMinor(state.pettyCounts)
     }
 
-    val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    val formattedDate = remember(state.workingDate) {
+        DateUtils.formatDisplayDate(state.workingDate)
+    }
 
     Surface(
         modifier = modifier.fillMaxSize(),
-        shape = sheetShape,
         color = CountingTokens.Background
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .background(CountingTokens.Background)
-                .imePadding()
-                .navigationBarsPadding()
+                .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
         ) {
             CountingAppBar(
                 title = currentStep.title,
                 stepIndex = currentStep.index,
+                reducedMotion = reducedMotion,
                 onBack = handleBack,
                 onLoadSample = onLoadSample,
                 onClearCounts = { showClearConfirmDialog = true }
             )
 
-            // Quiet branch + date + step helper strip
-            Column(
-                modifier = Modifier
-                    .widthIn(max = 560.dp)
-                    .fillMaxWidth()
-                    .align(Alignment.CenterHorizontally)
-                    .padding(horizontal = 24.dp, vertical = 6.dp)
-            ) {
-                Text(
-                    text = "${state.branchName}  ·  ${DateUtils.formatDisplayDate(state.workingDate)}",
-                    fontFamily = ValteSansFamily,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 13.sp,
-                    color = CountingTokens.TextSecondary
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = currentStep.helper,
-                    fontFamily = ValteSansFamily,
-                    fontWeight = FontWeight.Normal,
-                    fontSize = 14.sp,
-                    color = CountingTokens.TextSecondary
-                )
-            }
-
-            HorizontalDivider(color = CountingTokens.Border, thickness = 1.dp)
-
-            // Step content area with horizontal 16dp slide + fade between steps
+            // Step content area: slide 16dp + fade, 300ms, cubic-bezier(0.22, 1, 0.36, 1)
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -196,16 +200,16 @@ fun CashCountingScreen(
                         val enterOffset = if (forward) slide16Px else -slide16Px
                         val exitOffset = if (forward) -slide16Px else slide16Px
                         if (reducedMotion) {
-                            fadeIn(tween(120)) togetherWith fadeOut(tween(120))
+                            fadeIn(tween(100)) togetherWith fadeOut(tween(100))
                         } else {
                             (slideInHorizontally(
-                                animationSpec = tween(260, easing = CountingTokens.EntranceEasing),
+                                animationSpec = tween(300, easing = CountingTokens.EntranceEasing),
                                 initialOffsetX = { enterOffset.toInt() }
-                            ) + fadeIn(tween(260, easing = CountingTokens.EntranceEasing))) togetherWith
+                            ) + fadeIn(tween(300, easing = CountingTokens.EntranceEasing))) togetherWith
                                 (slideOutHorizontally(
-                                    animationSpec = tween(200, easing = CountingTokens.StateEasing),
+                                    animationSpec = tween(300, easing = CountingTokens.EntranceEasing),
                                     targetOffsetX = { exitOffset.toInt() }
-                                ) + fadeOut(tween(180)))
+                                ) + fadeOut(tween(220, easing = CountingTokens.StateEasing)))
                         }
                     },
                     label = "cash_counting_step_transition"
@@ -213,31 +217,47 @@ fun CashCountingScreen(
                     when (step) {
                         CashCountingStep.BUNDLE -> {
                             LazyColumn(
+                                state = bundleListState,
                                 modifier = Modifier
                                     .widthIn(max = 560.dp)
                                     .fillMaxSize(),
-                                contentPadding = PaddingValues(bottom = 16.dp)
+                                contentPadding = PaddingValues(bottom = 12.dp)
                             ) {
+                                // Index 0: scrolling context block
+                                item(key = "bundle_context") {
+                                    CountingContextBlock(
+                                        branchName = state.branchName,
+                                        formattedDate = formattedDate,
+                                        helperText = step.helper
+                                    )
+                                }
+                                // Index 1: scrolling column hint row
+                                item(key = "bundle_columns") {
+                                    CountingColumnHeaderRow(quantityLabel = step.quantityColumnLabel)
+                                }
+                                // Indices 2..6: Bundle denomination rows (64dp min height)
                                 itemsIndexed(
                                     items = BUNDLE_DENOMINATIONS,
-                                    key = { _, denom -> denom.minorValue }
+                                    key = { _, denom -> "bundle_${denom.minorValue}" }
                                 ) { idx, denom ->
                                     val count = state.bundleCounts[denom.minorValue] ?: 0L
                                     val bundleVal = CashCalculator.bundleValueMinor(denom.minorValue)
                                     val rowTotal = CashCalculator.bundleTotalMinor(denom.minorValue, count)
                                     val isLast = idx == BUNDLE_DENOMINATIONS.lastIndex
+                                    val listItemIndex = idx + 2
 
                                     CountingRowItem(
                                         denomination = denom,
                                         subtitle = "${EtbFormatter.formatCompactNumber(bundleVal)} per bundle",
                                         count = count,
                                         rowTotalMinor = rowTotal,
-                                        unitCaption = "bundles",
+                                        unitLabel = "bundles",
                                         maxDigits = 6,
-                                        showDecimals = true,
-                                        isLastRow = isLast,
+                                        isLastRow = false, // Last Bundle row shows Next and goes to Petty Cash
                                         focusRequester = bundleRequesters[idx],
+                                        onFocused = { scrollRowToSecond(bundleListState, listItemIndex) },
                                         onNextOrDone = {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             if (!isLast) {
                                                 bundleRequesters[idx + 1].requestFocus()
                                             } else {
@@ -245,18 +265,14 @@ fun CashCountingScreen(
                                             }
                                         },
                                         onValueChange = { onUpdateBundleCount(denom.minorValue, it) },
-                                        onStepDelta = { delta ->
-                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            onStepBundleCount(denom.minorValue, delta)
-                                        },
-                                        rowHeightDp = 72,
+                                        rowMinHeightDp = 64,
                                         inputTag = "bundle_input_${denom.shortLabel}",
                                         reducedMotion = reducedMotion,
                                         modifier = Modifier.countingRowEntrance(idx, step.index, reducedMotion)
                                     )
                                     if (!isLast) {
                                         HorizontalDivider(
-                                            modifier = Modifier.padding(horizontal = 24.dp),
+                                            modifier = Modifier.padding(horizontal = 16.dp),
                                             color = CountingTokens.Border,
                                             thickness = 1.dp
                                         )
@@ -267,56 +283,71 @@ fun CashCountingScreen(
 
                         CashCountingStep.PETTY -> {
                             LazyColumn(
+                                state = pettyListState,
                                 modifier = Modifier
                                     .widthIn(max = 560.dp)
                                     .fillMaxSize(),
-                                contentPadding = PaddingValues(bottom = 16.dp)
+                                contentPadding = PaddingValues(bottom = 12.dp)
                             ) {
-                                stickyHeader(key = "header_birr") {
-                                    PettyGroupStickyHeader(title = "BIRR")
+                                // Index 0: scrolling context block
+                                item(key = "petty_context") {
+                                    CountingContextBlock(
+                                        branchName = state.branchName,
+                                        formattedDate = formattedDate,
+                                        helperText = step.helper
+                                    )
                                 }
+                                // Index 1: scrolling column hint row
+                                item(key = "petty_columns") {
+                                    CountingColumnHeaderRow(quantityLabel = step.quantityColumnLabel)
+                                }
+                                // Index 2: inline (non-sticky) BIRR group label
+                                item(key = "header_birr") {
+                                    PettyGroupInlineHeader(title = "BIRR")
+                                }
+                                // Indices 3..8: BIRR rows (56dp min height)
                                 itemsIndexed(
                                     items = birrDenominations,
                                     key = { _, denom -> "birr_${denom.minorValue}" }
                                 ) { idx, denom ->
                                     val count = state.pettyCounts[denom.minorValue] ?: 0L
                                     val rowTotal = CashCalculator.pettyRowTotalMinor(denom.minorValue, count)
+                                    val listItemIndex = idx + 3
 
                                     CountingRowItem(
                                         denomination = denom,
                                         subtitle = null,
                                         count = count,
                                         rowTotalMinor = rowTotal,
-                                        unitCaption = "qty",
+                                        unitLabel = "quantity",
                                         maxDigits = 7,
-                                        showDecimals = true,
                                         isLastRow = false,
                                         focusRequester = pettyRequesters[idx],
+                                        onFocused = { scrollRowToSecond(pettyListState, listItemIndex) },
                                         onNextOrDone = {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             pettyRequesters[idx + 1].requestFocus()
                                         },
                                         onValueChange = { onUpdatePettyCount(denom.minorValue, it) },
-                                        onStepDelta = { delta ->
-                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            onStepPettyCount(denom.minorValue, delta)
-                                        },
-                                        rowHeightDp = 64,
+                                        rowMinHeightDp = 56,
                                         inputTag = "petty_input_${denom.shortLabel}",
                                         reducedMotion = reducedMotion,
                                         modifier = Modifier.countingRowEntrance(idx, step.index, reducedMotion)
                                     )
                                     if (idx < birrDenominations.lastIndex) {
                                         HorizontalDivider(
-                                            modifier = Modifier.padding(horizontal = 24.dp),
+                                            modifier = Modifier.padding(horizontal = 16.dp),
                                             color = CountingTokens.Border,
                                             thickness = 1.dp
                                         )
                                     }
                                 }
 
-                                stickyHeader(key = "header_santim") {
-                                    PettyGroupStickyHeader(title = "SANTIM")
+                                // Index 9: inline (non-sticky) SANTIM group label
+                                item(key = "header_santim") {
+                                    PettyGroupInlineHeader(title = "SANTIM")
                                 }
+                                // Indices 10..14: SANTIM rows (56dp min height)
                                 itemsIndexed(
                                     items = santimDenominations,
                                     key = { _, denom -> "santim_${denom.minorValue}" }
@@ -325,38 +356,39 @@ fun CashCountingScreen(
                                     val rowTotal = CashCalculator.pettyRowTotalMinor(denom.minorValue, count)
                                     val globalIdx = birrDenominations.size + idx
                                     val isLast = globalIdx == PETTY_DENOMINATIONS.lastIndex
+                                    val listItemIndex = idx + 10
 
                                     CountingRowItem(
                                         denomination = denom,
                                         subtitle = null,
                                         count = count,
                                         rowTotalMinor = rowTotal,
-                                        unitCaption = "qty",
+                                        unitLabel = "quantity",
                                         maxDigits = 7,
-                                        showDecimals = true,
-                                        isLastRow = isLast,
+                                        isLastRow = isLast, // Done on last Petty row focuses Save & Continue (no auto-nav)
                                         focusRequester = pettyRequesters[globalIdx],
+                                        onFocused = { scrollRowToSecond(pettyListState, listItemIndex) },
                                         onNextOrDone = {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             if (!isLast) {
                                                 pettyRequesters[globalIdx + 1].requestFocus()
                                             } else {
-                                                focusManager.clearFocus()
-                                                onSaveAndContinue()
+                                                keyboardController?.hide()
+                                                scope.launch {
+                                                    delay(80L)
+                                                    saveContinueFocusRequester.requestFocus()
+                                                }
                                             }
                                         },
                                         onValueChange = { onUpdatePettyCount(denom.minorValue, it) },
-                                        onStepDelta = { delta ->
-                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            onStepPettyCount(denom.minorValue, delta)
-                                        },
-                                        rowHeightDp = 64,
+                                        rowMinHeightDp = 56,
                                         inputTag = "petty_input_${denom.shortLabel}",
                                         reducedMotion = reducedMotion,
                                         modifier = Modifier.countingRowEntrance(globalIdx, step.index, reducedMotion)
                                     )
                                     if (!isLast) {
                                         HorizontalDivider(
-                                            modifier = Modifier.padding(horizontal = 24.dp),
+                                            modifier = Modifier.padding(horizontal = 16.dp),
                                             color = CountingTokens.Border,
                                             thickness = 1.dp
                                         )
@@ -368,7 +400,7 @@ fun CashCountingScreen(
                 }
             }
 
-            // Sticky bottom bar stays above keyboard & gesture bar on both steps
+            // Compact 72dp bottom bar stays directly above the keyboard / nav bar on both steps
             when (currentStep) {
                 CashCountingStep.BUNDLE -> {
                     CountingStickyBottomBar(
@@ -391,6 +423,7 @@ fun CashCountingScreen(
                         reducedMotion = reducedMotion,
                         buttonTestTag = "counting_save_continue_button",
                         totalTestTag = "total_petty_cash_text",
+                        buttonFocusRequester = saveContinueFocusRequester,
                         onButtonClick = {
                             focusManager.clearFocus()
                             onSaveAndContinue()
@@ -405,6 +438,7 @@ fun CashCountingScreen(
         AlertDialog(
             onDismissRequest = { showClearConfirmDialog = false },
             containerColor = Color.White,
+            shape = RoundedCornerShape(20.dp),
             title = {
                 Text(
                     text = "Clear all counts?",
@@ -445,25 +479,6 @@ fun CashCountingScreen(
                     )
                 }
             }
-        )
-    }
-}
-
-@Composable
-private fun PettyGroupStickyHeader(title: String) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(CountingTokens.SurfaceSoft)
-            .padding(horizontal = 24.dp, vertical = 10.dp)
-    ) {
-        Text(
-            text = title,
-            fontFamily = ValteSansFamily,
-            fontWeight = FontWeight.Bold,
-            fontSize = 12.sp,
-            letterSpacing = 0.72.sp,
-            color = CountingTokens.TextSecondary
         )
     }
 }

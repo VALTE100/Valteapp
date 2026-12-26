@@ -39,6 +39,7 @@
     <string name="label_todays_cr">Today\'s CR (Credit)</string>
     <string name="label_todays_dr">Today\'s DR (Debit)</string>
     <string name="label_calculated_balance">Calculated Balance</string>
+    <string name="label_calculated_ending_balance">Calculated Ending Balance</string>
     <string name="label_physical_cash">Physical Cash</string>
     <string name="label_difference">Difference</string>
     <string name="status_balanced">BALANCED</string>
