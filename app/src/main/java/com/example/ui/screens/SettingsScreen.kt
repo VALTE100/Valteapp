@@ -34,6 +34,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -44,13 +46,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import com.example.BuildConfig
 import com.example.ui.components.ValteCurvedHeader
 import com.example.ui.theme.ValteSansFamily
 
 private object SettingsTokens {
+    val Purple700 = Color(0xFF4F25C8)
     val Purple600 = Color(0xFF6A35E0)
+    val Purple500 = Color(0xFF7C3AED)
+    val Purple400 = Color(0xFFA855F7)
     val Purple50 = Color(0xFFF4F0FF)
-    val Border = Color(0xFFECE9F5)
+    val Canvas = Color(0xFFF7F5FC)
+    val Border = Color(0xFFE6E1F4)
     val TextPrimary = Color(0xFF1F2430)
     val TextSecondary = Color(0xFF5B6475)
 }
@@ -80,11 +87,12 @@ fun SettingsScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.White)
+            .background(SettingsTokens.Canvas)
     ) {
         ValteCurvedHeader(
             title = "Settings",
-            onBack = onBack
+            onBack = onBack,
+            bottomColor = SettingsTokens.Canvas
         )
 
         Column(
@@ -104,47 +112,68 @@ fun SettingsScreen(
                     text = "APPLICATION",
                     fontFamily = ValteSansFamily,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp,
-                    letterSpacing = 0.78.sp,
+                    fontSize = 12.sp,
+                    letterSpacing = 0.8.sp,
                     color = SettingsTokens.TextSecondary,
                     modifier = Modifier
-                        .padding(bottom = 12.dp)
+                        .padding(start = 4.dp, bottom = 12.dp)
                         .semantics { heading() }
                 )
 
+                val cardShape = RoundedCornerShape(20.dp)
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .shadow(
+                            elevation = 10.dp,
+                            shape = cardShape,
+                            ambientColor = SettingsTokens.Purple700.copy(alpha = 0.06f),
+                            spotColor = SettingsTokens.Purple700.copy(alpha = 0.10f)
+                        )
                         .testTag("settings_developer_support_row"),
-                    shape = RoundedCornerShape(18.dp),
+                    shape = cardShape,
                     color = Color.White,
                     border = BorderStroke(1.dp, SettingsTokens.Border)
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
+                            .clip(cardShape)
                             .clickable(
                                 role = Role.Button,
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = ripple(color = SettingsTokens.Purple600.copy(alpha = 0.14f)),
                                 onClick = onOpenDeveloperSupport
                             )
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                            .padding(horizontal = 16.dp, vertical = 15.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(44.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(SettingsTokens.Purple50),
+                                .size(46.dp)
+                                .shadow(
+                                    elevation = 6.dp,
+                                    shape = RoundedCornerShape(14.dp),
+                                    ambientColor = SettingsTokens.Purple700.copy(alpha = 0.24f),
+                                    spotColor = SettingsTokens.Purple700.copy(alpha = 0.24f)
+                                )
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(
+                                            SettingsTokens.Purple700,
+                                            SettingsTokens.Purple500,
+                                            SettingsTokens.Purple400
+                                        )
+                                    )
+                                ),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Person,
                                 contentDescription = null,
-                                tint = SettingsTokens.Purple600,
-                                modifier = Modifier.size(22.dp)
+                                tint = Color.White,
+                                modifier = Modifier.size(23.dp)
                             )
                         }
 
@@ -154,8 +183,8 @@ fun SettingsScreen(
                             Text(
                                 text = "Developer",
                                 fontFamily = ValteSansFamily,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.5.sp,
                                 color = SettingsTokens.TextPrimary
                             )
                             Spacer(modifier = Modifier.height(2.dp))
@@ -167,6 +196,22 @@ fun SettingsScreen(
                                 color = SettingsTokens.TextSecondary
                             )
                         }
+
+                        Surface(
+                            shape = RoundedCornerShape(percent = 50),
+                            color = SettingsTokens.Purple50
+                        ) {
+                            Text(
+                                text = "v${BuildConfig.VERSION_NAME}",
+                                fontFamily = ValteSansFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 11.5.sp,
+                                color = SettingsTokens.Purple700,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(4.dp))
 
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,

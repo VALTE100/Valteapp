@@ -27,6 +27,9 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
@@ -155,12 +158,28 @@ fun CashCountingScreen(
     val pettyRequesters = remember { List(PETTY_DENOMINATIONS.size) { FocusRequester() } }
     val saveContinueFocusRequester = remember { FocusRequester() }
 
-    // Memoised totals updated immediately on every keystroke in integer minor units (santim).
+    // Memoised totals & group subtotals updated immediately on every keystroke in integer minor units.
     val bundleTotalMinor = remember(state.bundleCounts) {
         CashCalculator.totalBundleCashMinor(state.bundleCounts)
     }
     val pettyTotalMinor = remember(state.pettyCounts) {
         CashCalculator.totalPettyCashMinor(state.pettyCounts)
+    }
+    val birrSubtotalMinor = remember(state.pettyCounts, birrDenominations) {
+        birrDenominations.sumOf { denom ->
+            CashCalculator.pettyRowTotalMinor(denom.minorValue, state.pettyCounts[denom.minorValue] ?: 0L)
+        }
+    }
+    val santimSubtotalMinor = remember(state.pettyCounts, santimDenominations) {
+        santimDenominations.sumOf { denom ->
+            CashCalculator.pettyRowTotalMinor(denom.minorValue, state.pettyCounts[denom.minorValue] ?: 0L)
+        }
+    }
+    val bundleFilledCount = remember(state.bundleCounts) {
+        BUNDLE_DENOMINATIONS.count { (state.bundleCounts[it.minorValue] ?: 0L) > 0L }
+    }
+    val pettyFilledCount = remember(state.pettyCounts) {
+        PETTY_DENOMINATIONS.count { (state.pettyCounts[it.minorValue] ?: 0L) > 0L }
     }
 
     val formattedDate = remember(state.workingDate) {
@@ -169,12 +188,12 @@ fun CashCountingScreen(
 
     Surface(
         modifier = modifier.fillMaxSize(),
-        color = CountingTokens.Background
+        color = CountingTokens.Canvas
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(CountingTokens.Background)
+                .background(CountingTokens.Canvas)
                 .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
         ) {
             CountingAppBar(
@@ -223,15 +242,17 @@ fun CashCountingScreen(
                                     .fillMaxSize(),
                                 contentPadding = PaddingValues(bottom = 12.dp)
                             ) {
-                                // Index 0: scrolling context block
+                                // Index 0: scrolling context block with live counted badge
                                 item(key = "bundle_context") {
                                     CountingContextBlock(
                                         branchName = state.branchName,
                                         formattedDate = formattedDate,
-                                        helperText = step.helper
+                                        helperText = step.helper,
+                                        filledCount = bundleFilledCount,
+                                        totalRows = BUNDLE_DENOMINATIONS.size
                                     )
                                 }
-                                // Index 1: scrolling column hint row
+                                // Index 1: scrolling banking-ledger column header
                                 item(key = "bundle_columns") {
                                     CountingColumnHeaderRow(quantityLabel = step.quantityColumnLabel)
                                 }
@@ -254,6 +275,7 @@ fun CashCountingScreen(
                                         unitLabel = "bundles",
                                         maxDigits = 6,
                                         isLastRow = false, // Last Bundle row shows Next and goes to Petty Cash
+                                        isAlternateRow = idx % 2 == 1,
                                         focusRequester = bundleRequesters[idx],
                                         onFocused = { scrollRowToSecond(bundleListState, listItemIndex) },
                                         onNextOrDone = {
@@ -270,13 +292,11 @@ fun CashCountingScreen(
                                         reducedMotion = reducedMotion,
                                         modifier = Modifier.countingRowEntrance(idx, step.index, reducedMotion)
                                     )
-                                    if (!isLast) {
-                                        HorizontalDivider(
-                                            modifier = Modifier.padding(horizontal = 16.dp),
-                                            color = CountingTokens.Border,
-                                            thickness = 1.dp
-                                        )
-                                    }
+                                    HorizontalDivider(
+                                        modifier = if (!isLast) Modifier.padding(horizontal = 16.dp) else Modifier,
+                                        color = if (isLast) CountingTokens.TableBorder else CountingTokens.Border,
+                                        thickness = 1.dp
+                                    )
                                 }
                             }
                         }
@@ -289,21 +309,27 @@ fun CashCountingScreen(
                                     .fillMaxSize(),
                                 contentPadding = PaddingValues(bottom = 12.dp)
                             ) {
-                                // Index 0: scrolling context block
+                                // Index 0: scrolling context block with live counted badge
                                 item(key = "petty_context") {
                                     CountingContextBlock(
                                         branchName = state.branchName,
                                         formattedDate = formattedDate,
-                                        helperText = step.helper
+                                        helperText = step.helper,
+                                        filledCount = pettyFilledCount,
+                                        totalRows = PETTY_DENOMINATIONS.size
                                     )
                                 }
-                                // Index 1: scrolling column hint row
+                                // Index 1: scrolling banking-ledger column header
                                 item(key = "petty_columns") {
                                     CountingColumnHeaderRow(quantityLabel = step.quantityColumnLabel)
                                 }
-                                // Index 2: inline (non-sticky) BIRR group label
+                                // Index 2: inline (non-sticky) BIRR group label with live subtotal
                                 item(key = "header_birr") {
-                                    PettyGroupInlineHeader(title = "BIRR")
+                                    PettyGroupInlineHeader(
+                                        title = "BIRR",
+                                        subtotalMinor = birrSubtotalMinor,
+                                        reducedMotion = reducedMotion
+                                    )
                                 }
                                 // Indices 3..8: BIRR rows (56dp min height)
                                 itemsIndexed(
@@ -313,6 +339,7 @@ fun CashCountingScreen(
                                     val count = state.pettyCounts[denom.minorValue] ?: 0L
                                     val rowTotal = CashCalculator.pettyRowTotalMinor(denom.minorValue, count)
                                     val listItemIndex = idx + 3
+                                    val isGroupEnd = idx == birrDenominations.lastIndex
 
                                     CountingRowItem(
                                         denomination = denom,
@@ -322,6 +349,7 @@ fun CashCountingScreen(
                                         unitLabel = "quantity",
                                         maxDigits = 7,
                                         isLastRow = false,
+                                        isAlternateRow = idx % 2 == 1,
                                         focusRequester = pettyRequesters[idx],
                                         onFocused = { scrollRowToSecond(pettyListState, listItemIndex) },
                                         onNextOrDone = {
@@ -334,18 +362,20 @@ fun CashCountingScreen(
                                         reducedMotion = reducedMotion,
                                         modifier = Modifier.countingRowEntrance(idx, step.index, reducedMotion)
                                     )
-                                    if (idx < birrDenominations.lastIndex) {
-                                        HorizontalDivider(
-                                            modifier = Modifier.padding(horizontal = 16.dp),
-                                            color = CountingTokens.Border,
-                                            thickness = 1.dp
-                                        )
-                                    }
+                                    HorizontalDivider(
+                                        modifier = if (!isGroupEnd) Modifier.padding(horizontal = 16.dp) else Modifier,
+                                        color = if (isGroupEnd) CountingTokens.TableBorder else CountingTokens.Border,
+                                        thickness = 1.dp
+                                    )
                                 }
 
-                                // Index 9: inline (non-sticky) SANTIM group label
+                                // Index 9: inline (non-sticky) SANTIM group label with live subtotal
                                 item(key = "header_santim") {
-                                    PettyGroupInlineHeader(title = "SANTIM")
+                                    PettyGroupInlineHeader(
+                                        title = "SANTIM",
+                                        subtotalMinor = santimSubtotalMinor,
+                                        reducedMotion = reducedMotion
+                                    )
                                 }
                                 // Indices 10..14: SANTIM rows (56dp min height)
                                 itemsIndexed(
@@ -366,6 +396,7 @@ fun CashCountingScreen(
                                         unitLabel = "quantity",
                                         maxDigits = 7,
                                         isLastRow = isLast, // Done on last Petty row focuses Save & Continue (no auto-nav)
+                                        isAlternateRow = idx % 2 == 1,
                                         focusRequester = pettyRequesters[globalIdx],
                                         onFocused = { scrollRowToSecond(pettyListState, listItemIndex) },
                                         onNextOrDone = {
@@ -386,13 +417,11 @@ fun CashCountingScreen(
                                         reducedMotion = reducedMotion,
                                         modifier = Modifier.countingRowEntrance(globalIdx, step.index, reducedMotion)
                                     )
-                                    if (!isLast) {
-                                        HorizontalDivider(
-                                            modifier = Modifier.padding(horizontal = 16.dp),
-                                            color = CountingTokens.Border,
-                                            thickness = 1.dp
-                                        )
-                                    }
+                                    HorizontalDivider(
+                                        modifier = if (!isLast) Modifier.padding(horizontal = 16.dp) else Modifier,
+                                        color = if (isLast) CountingTokens.TableBorder else CountingTokens.Border,
+                                        thickness = 1.dp
+                                    )
                                 }
                             }
                         }
@@ -407,6 +436,7 @@ fun CashCountingScreen(
                         totalLabel = "Total Bundle Cash",
                         totalMinor = bundleTotalMinor,
                         buttonText = "Next: Petty Cash",
+                        buttonIcon = Icons.AutoMirrored.Rounded.ArrowForward,
                         reducedMotion = reducedMotion,
                         buttonTestTag = "counting_next_petty_button",
                         totalTestTag = "total_bundle_cash_text",
@@ -419,6 +449,7 @@ fun CashCountingScreen(
                         totalLabel = "Total Petty Cash",
                         totalMinor = pettyTotalMinor,
                         buttonText = "Save & Continue",
+                        buttonIcon = Icons.Rounded.Check,
                         isLoading = state.isBusy,
                         reducedMotion = reducedMotion,
                         buttonTestTag = "counting_save_continue_button",

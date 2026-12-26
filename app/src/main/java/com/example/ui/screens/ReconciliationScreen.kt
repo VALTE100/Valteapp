@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,7 +33,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -49,13 +54,14 @@ import com.example.ui.components.ValteSoftBottomWave
 import com.example.ui.theme.ValteDivider
 import com.example.ui.theme.ValteErrorContainer
 import com.example.ui.theme.ValteErrorRed
-import com.example.ui.theme.ValteLavenderBorder
-import com.example.ui.theme.ValteLavenderSurface
 import com.example.ui.theme.ValtePrimaryPurple
 import com.example.ui.theme.ValtePrimaryText
 import com.example.ui.theme.ValteSecondaryText
 import com.example.ui.theme.ValteSuccessContainer
 import com.example.ui.theme.ValteSuccessGreen
+
+private val ReconciliationCanvas = Color(0xFFF7F5FC)
+private val ReconciliationBorder = Color(0xFFE6E1F4)
 
 @Composable
 fun ReconciliationScreen(
@@ -77,14 +83,15 @@ fun ReconciliationScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.White)
+            .background(ReconciliationCanvas)
     ) {
         ValteSoftBottomWave(modifier = Modifier.align(Alignment.BottomCenter))
 
         Column(modifier = Modifier.fillMaxSize()) {
             ValteCurvedHeader(
                 title = "Reconciliation",
-                onBack = onBack
+                onBack = onBack,
+                bottomColor = ReconciliationCanvas
             )
 
             Column(
@@ -98,34 +105,73 @@ fun ReconciliationScreen(
                     modifier = Modifier
                         .widthIn(max = 500.dp)
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 18.dp),
+                        .padding(horizontal = 24.dp, vertical = 14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    // Status icon circle
+                    // Status icon medallion with concentric glowing orbital rings
                     Box(
-                        modifier = Modifier
-                            .size(84.dp)
-                            .clip(CircleShape)
-                            .background(statusColor),
+                        modifier = Modifier.size(132.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = if (balanced) Icons.Rounded.Check else Icons.Rounded.Close,
-                            contentDescription = if (balanced) "Balanced" else "Unbalanced",
-                            tint = Color.White,
-                            modifier = Modifier.size(44.dp)
-                        )
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val cx = size.width / 2f
+                            val cy = size.height / 2f
+                            drawCircle(
+                                color = statusColor.copy(alpha = 0.08f),
+                                radius = size.minDimension * 0.48f,
+                                center = Offset(cx, cy)
+                            )
+                            drawCircle(
+                                color = statusColor.copy(alpha = 0.16f),
+                                radius = size.minDimension * 0.40f,
+                                center = Offset(cx, cy),
+                                style = Stroke(width = 1.4.dp.toPx())
+                            )
+                            drawCircle(
+                                color = statusColor.copy(alpha = 0.14f),
+                                radius = size.minDimension * 0.48f,
+                                center = Offset(cx, cy),
+                                style = Stroke(width = 1.dp.toPx())
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(78.dp)
+                                .shadow(
+                                    elevation = 14.dp,
+                                    shape = CircleShape,
+                                    ambientColor = statusColor.copy(alpha = 0.32f),
+                                    spotColor = statusColor.copy(alpha = 0.36f)
+                                )
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.linearGradient(
+                                        colors = if (balanced) {
+                                            listOf(Color(0xFF18B89A), Color(0xFF11A589))
+                                        } else {
+                                            listOf(Color(0xFFE65B62), Color(0xFFD6454D))
+                                        }
+                                    )
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (balanced) Icons.Rounded.Check else Icons.Rounded.Close,
+                                contentDescription = if (balanced) "Balanced" else "Unbalanced",
+                                tint = Color.White,
+                                modifier = Modifier.size(40.dp)
+                            )
+                        }
                     }
 
-                    Spacer(modifier = Modifier.height(18.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
 
                     Text(
                         text = stringResource(
                             if (balanced) R.string.status_balanced else R.string.status_unbalanced
                         ),
                         style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
                         color = statusColor,
                         modifier = Modifier.testTag("reconciliation_status_text")
                     )
@@ -144,74 +190,105 @@ fun ReconciliationScreen(
                         textAlign = TextAlign.Center
                     )
 
-                    Spacer(modifier = Modifier.height(26.dp))
+                    Spacer(modifier = Modifier.height(20.dp))
 
-                    // Full Formula Reconciliation Breakdown Card
+                    // Elevated White Ledger Formula Card with tinted Difference footer band
+                    val cardShape = RoundedCornerShape(22.dp)
                     Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
-                        color = ValteLavenderSurface,
-                        border = BorderStroke(1.dp, ValteLavenderBorder)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .shadow(
+                                elevation = 14.dp,
+                                shape = cardShape,
+                                ambientColor = ValtePrimaryPurple.copy(alpha = 0.06f),
+                                spotColor = ValtePrimaryPurple.copy(alpha = 0.10f)
+                            ),
+                        shape = cardShape,
+                        color = Color.White,
+                        border = BorderStroke(1.dp, ReconciliationBorder)
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp, vertical = 18.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            ReconciliationRow(
-                                label = stringResource(R.string.label_previous_ending_balance),
-                                value = EtbFormatter.format(state.previousEndingBalanceMinor),
-                                valueColor = ValtePrimaryText
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(3.dp)
+                                    .background(statusColor)
                             )
-                            ReconciliationRow(
-                                label = "+ Today's DR",
-                                value = "+${EtbFormatter.format(state.debitMinor)}",
-                                valueColor = ValteSuccessGreen
-                            )
-                            ReconciliationRow(
-                                label = "- Today's CR",
-                                value = "-${EtbFormatter.format(state.creditMinor)}",
-                                valueColor = ValteSecondaryText
-                            )
-                            HorizontalDivider(color = ValteDivider, thickness = 1.dp)
-                            ReconciliationRow(
-                                label = stringResource(R.string.label_calculated_balance),
-                                value = EtbFormatter.format(state.calculatedBalanceMinor),
-                                valueColor = ValtePrimaryPurple,
-                                bold = true
-                            )
-                            ReconciliationRow(
-                                label = stringResource(R.string.label_physical_cash),
-                                value = EtbFormatter.format(state.physicalCashMinor),
-                                valueColor = ValtePrimaryText,
-                                bold = true
-                            )
-                            HorizontalDivider(color = ValteDivider, thickness = 1.dp)
-                            ReconciliationRow(
-                                label = stringResource(R.string.label_difference),
-                                value = EtbFormatter.formatSigned(state.differenceMinor, includeCurrency = true),
-                                valueColor = statusColor,
-                                bold = true,
-                                valueTag = "reconciliation_difference_text"
-                            )
+
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 20.dp, vertical = 18.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                ReconciliationRow(
+                                    label = stringResource(R.string.label_previous_ending_balance),
+                                    value = EtbFormatter.format(state.previousEndingBalanceMinor),
+                                    valueColor = ValtePrimaryText
+                                )
+                                ReconciliationRow(
+                                    label = "+ Today's DR",
+                                    value = "+${EtbFormatter.format(state.debitMinor)}",
+                                    valueColor = ValteSuccessGreen
+                                )
+                                ReconciliationRow(
+                                    label = "- Today's CR",
+                                    value = "-${EtbFormatter.format(state.creditMinor)}",
+                                    valueColor = ValteSecondaryText
+                                )
+                                HorizontalDivider(color = ValteDivider, thickness = 1.dp)
+                                ReconciliationRow(
+                                    label = stringResource(R.string.label_calculated_balance),
+                                    value = EtbFormatter.format(state.calculatedBalanceMinor),
+                                    valueColor = ValtePrimaryPurple,
+                                    bold = true
+                                )
+                                ReconciliationRow(
+                                    label = stringResource(R.string.label_physical_cash),
+                                    value = EtbFormatter.format(state.physicalCashMinor),
+                                    valueColor = ValtePrimaryText,
+                                    bold = true
+                                )
+                            }
+
+                            // Highlighted Difference footer strip
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(statusContainer)
+                                    .padding(horizontal = 20.dp, vertical = 14.dp)
+                            ) {
+                                ReconciliationRow(
+                                    label = stringResource(R.string.label_difference),
+                                    value = EtbFormatter.formatSigned(state.differenceMinor, includeCurrency = true),
+                                    valueColor = statusColor,
+                                    bold = true,
+                                    valueTag = "reconciliation_difference_text"
+                                )
+                            }
                         }
                     }
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // Compact status & branch metadata row
+                    // Compact status & branch metadata pill
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (state.isCurrentDateFinalized) ValteSuccessContainer else statusContainer
+                        shape = RoundedCornerShape(percent = 50),
+                        color = if (state.isCurrentDateFinalized) ValteSuccessContainer else Color.White,
+                        border = BorderStroke(
+                            1.dp,
+                            if (state.isCurrentDateFinalized) ValteSuccessGreen.copy(alpha = 0.25f)
+                            else ReconciliationBorder
+                        )
                     ) {
                         Text(
                             text = "${state.branchName} · ${DateUtils.formatDisplayDate(state.workingDate)} · ${
                                 if (state.isCurrentDateFinalized) "FINALIZED" else "DRAFT"
                             }",
                             style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
                             color = if (state.isCurrentDateFinalized) ValteSuccessGreen else statusColor,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
                         )
                     }
 

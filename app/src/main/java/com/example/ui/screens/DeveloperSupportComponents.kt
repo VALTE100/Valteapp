@@ -27,6 +27,9 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
@@ -42,7 +45,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -62,8 +67,9 @@ internal object DevSupportTokens {
     val Purple400 = Color(0xFFA855F7)
     val Purple50 = Color(0xFFF4F0FF)
 
-    val Background = Color(0xFFFFFFFF)
-    val Border = Color(0xFFECE9F5)
+    val Canvas = Color(0xFFF7F5FC)
+    val SurfaceCard = Color(0xFFFFFFFF)
+    val Border = Color(0xFFE6E1F4)
     val TextPrimary = Color(0xFF1F2430)
     val TextSecondary = Color(0xFF5B6475)
 
@@ -109,7 +115,7 @@ internal fun Modifier.devSectionEntrance(
 }
 
 /**
- * Compact drifting purple wave header that frames the overlapping hero profile card.
+ * Compact drifting purple wave header with subtle geometric orbital rings & dot matrix.
  */
 @Composable
 internal fun DevSupportWaveHeader(
@@ -119,7 +125,7 @@ internal fun DevSupportWaveHeader(
     modifier: Modifier = Modifier
 ) {
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val headerHeight = statusTop + 104.dp
+    val headerHeight = statusTop + 126.dp
 
     val waveDrift = if (reducedMotion) {
         0f
@@ -141,7 +147,7 @@ internal fun DevSupportWaveHeader(
         modifier = modifier
             .fillMaxWidth()
             .height(headerHeight)
-            .background(DevSupportTokens.Background)
+            .background(DevSupportTokens.Canvas)
     ) {
         Canvas(modifier = Modifier.matchParentSize()) {
             val w = size.width
@@ -154,21 +160,21 @@ internal fun DevSupportWaveHeader(
                 lineTo(w, h * 0.90f)
                 cubicTo(
                     w * 0.68f + dx, h * 1.04f,
-                    w * 0.30f - dx, h * 0.72f,
+                    w * 0.30f - dx, h * 0.74f,
                     0f, h * 0.93f
                 )
                 close()
             }
-            drawPath(backWave, color = DevSupportTokens.Purple500.copy(alpha = 0.09f))
+            drawPath(backWave, color = DevSupportTokens.Purple500.copy(alpha = 0.12f))
 
             val mainWave = Path().apply {
                 moveTo(0f, 0f)
                 lineTo(w, 0f)
-                lineTo(w, h * 0.78f)
+                lineTo(w, h * 0.80f)
                 cubicTo(
                     w * 0.70f - dx * 0.5f, h * 0.96f,
-                    w * 0.28f + dx * 0.5f, h * 0.64f,
-                    0f, h * 0.85f
+                    w * 0.28f + dx * 0.5f, h * 0.66f,
+                    0f, h * 0.86f
                 )
                 close()
             }
@@ -185,22 +191,50 @@ internal fun DevSupportWaveHeader(
                     end = Offset(w, h)
                 )
             )
+            // Soft geometric orbs & precision orbital rings
             drawCircle(
                 color = Color.White.copy(alpha = 0.10f),
-                radius = w * 0.32f,
-                center = Offset(w * 0.88f, h * 0.16f)
+                radius = w * 0.30f,
+                center = Offset(w * 0.90f, h * 0.18f)
+            )
+            drawCircle(
+                color = Color.White.copy(alpha = 0.14f),
+                radius = w * 0.20f,
+                center = Offset(w * 0.90f, h * 0.18f),
+                style = Stroke(width = 1.4.dp.toPx())
+            )
+            drawCircle(
+                color = Color.White.copy(alpha = 0.08f),
+                radius = w * 0.38f,
+                center = Offset(w * 0.50f, h * 0.96f),
+                style = Stroke(width = 1.2.dp.toPx())
             )
             drawCircle(
                 color = Color.White.copy(alpha = 0.06f),
-                radius = w * 0.20f,
-                center = Offset(w * 0.12f, h * 0.62f)
+                radius = w * 0.18f,
+                center = Offset(w * 0.10f, h * 0.66f)
             )
+
+            // Crisp modern dot matrix in top-right header
+            val spacing = 14.dp.toPx()
+            val startX = w * 0.68f
+            val startY = statusTop.toPx() + 14.dp.toPx()
+            for (r in 0 until 3) {
+                for (c in 0 until 6) {
+                    val fade = 1f - (c * 0.1f) - (r * 0.18f)
+                    drawCircle(
+                        color = Color.White.copy(alpha = (0.24f * fade).coerceAtLeast(0.04f)),
+                        radius = 1.6.dp.toPx(),
+                        center = Offset(startX + c * spacing, startY + r * spacing)
+                    )
+                }
+            }
         }
 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = statusTop + 4.dp, start = 4.dp, end = 16.dp),
+                .padding(top = statusTop + 6.dp, start = 4.dp, end = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(
@@ -238,16 +272,22 @@ internal fun DevInfoCard(
         modifier = modifier
             .fillMaxWidth()
             .shadow(
-                elevation = 14.dp,
+                elevation = 16.dp,
                 shape = shape,
                 ambientColor = DevSupportTokens.Purple700.copy(alpha = 0.08f),
-                spotColor = DevSupportTokens.Purple700.copy(alpha = 0.12f)
+                spotColor = DevSupportTokens.Purple700.copy(alpha = 0.13f)
             ),
         shape = shape,
-        color = DevSupportTokens.Background,
+        color = DevSupportTokens.SurfaceCard,
         border = BorderStroke(1.dp, DevSupportTokens.Border),
         content = content
     )
+}
+
+private fun iconForSkill(skill: String): ImageVector = when {
+    skill.contains("Full-Stack", ignoreCase = true) -> Icons.Rounded.Code
+    skill.contains("Engineering", ignoreCase = true) -> Icons.Rounded.Layers
+    else -> Icons.Rounded.AutoAwesome
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -263,21 +303,28 @@ internal fun SkillChipList(
     ) {
         skills.forEach { skill ->
             Surface(
-                modifier = Modifier.height(30.dp),
+                modifier = Modifier.height(32.dp),
                 shape = RoundedCornerShape(percent = 50),
                 color = DevSupportTokens.Purple50,
                 border = BorderStroke(1.dp, DevSupportTokens.Purple500.copy(alpha = 0.16f))
             ) {
-                Box(
+                Row(
                     modifier = Modifier.padding(horizontal = 12.dp),
-                    contentAlignment = Alignment.Center
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    Icon(
+                        imageVector = iconForSkill(skill),
+                        contentDescription = null,
+                        tint = DevSupportTokens.Purple600,
+                        modifier = Modifier.size(14.dp)
+                    )
                     Text(
                         text = skill,
                         fontFamily = ValteSansFamily,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 12.sp,
-                        color = DevSupportTokens.Purple600,
+                        color = DevSupportTokens.Purple700,
                         maxLines = 1
                     )
                 }

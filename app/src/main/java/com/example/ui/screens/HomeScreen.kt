@@ -39,9 +39,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -59,6 +59,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -94,8 +95,9 @@ private object HomeTokens {
     val Purple400 = Color(0xFFA855F7)
     val Purple50 = Color(0xFFF4F0FF)
 
+    val Canvas = Color(0xFFF7F5FC)
     val Background = Color(0xFFFFFFFF)
-    val Border = Color(0xFFECE9F5)
+    val Border = Color(0xFFE6E1F4)
     val TextPrimary = Color(0xFF1F2430)
     val TextSecondary = Color(0xFF5B6475)
 
@@ -212,13 +214,13 @@ fun HomeScreen(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(HomeTokens.Background)
+            .background(HomeTokens.Canvas)
     ) {
         val screenHeight = maxHeight
         val screenWidth = maxWidth
-        val topWaveHeight = (screenHeight * 0.18f).coerceIn(120.dp, 180.dp)
+        val topWaveHeight = (screenHeight * 0.20f).coerceIn(132.dp, 190.dp)
 
-        // Subtle top-left purple wave matching onboarding & login (5-8% opacity)
+        // Subtle geometric drifting top-left purple wave + orbital dot texture
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
@@ -230,11 +232,11 @@ fun HomeScreen(
             val dx = waveDrift * w * 0.04f
             val path = Path().apply {
                 moveTo(0f, 0f)
-                lineTo(w * 0.78f + dx, 0f)
+                lineTo(w * 0.80f + dx, 0f)
                 cubicTo(
-                    w * 0.56f + dx, h * 0.52f,
-                    w * 0.24f - dx * 0.6f, h * 0.66f,
-                    0f, h * 0.96f
+                    w * 0.58f + dx, h * 0.54f,
+                    w * 0.24f - dx * 0.6f, h * 0.68f,
+                    0f, h * 0.98f
                 )
                 close()
             }
@@ -242,13 +244,19 @@ fun HomeScreen(
                 path = path,
                 brush = Brush.linearGradient(
                     colors = listOf(
-                        HomeTokens.Purple700.copy(alpha = 0.08f),
+                        HomeTokens.Purple700.copy(alpha = 0.09f),
                         HomeTokens.Purple500.copy(alpha = 0.06f),
-                        HomeTokens.Purple400.copy(alpha = 0.05f)
+                        HomeTokens.Purple400.copy(alpha = 0.04f)
                     ),
                     start = Offset(0f, 0f),
-                    end = Offset(w * 0.75f, h)
+                    end = Offset(w * 0.78f, h)
                 )
+            )
+            drawCircle(
+                color = HomeTokens.Purple500.copy(alpha = 0.08f),
+                radius = w * 0.26f,
+                center = Offset(w * 0.92f, h * 0.28f),
+                style = Stroke(width = 1.dp.toPx())
             )
         }
 
@@ -341,19 +349,26 @@ fun HomeScreen(
 
             Spacer(modifier = Modifier.weight(1.15f))
 
-            // 3. Bottom navigation landmark: hairline + History & Logout ONLY
-            Column(
+            // 3. Crisp floating white bottom action dock
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 16.dp)
+                    .padding(horizontal = 20.dp, vertical = 14.dp)
                     .homeEntrance(stepIndex = 3, reducedMotion = reducedMotion)
+                    .shadow(
+                        elevation = 10.dp,
+                        shape = RoundedCornerShape(22.dp),
+                        ambientColor = HomeTokens.Purple700.copy(alpha = 0.06f),
+                        spotColor = HomeTokens.Purple700.copy(alpha = 0.10f)
+                    ),
+                shape = RoundedCornerShape(22.dp),
+                color = HomeTokens.Background,
+                border = BorderStroke(1.dp, HomeTokens.Border)
             ) {
-                HorizontalDivider(thickness = 1.dp, color = HomeTokens.Border)
-                Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -449,7 +464,7 @@ private fun HeroBalanceCard(
                 .fillMaxWidth()
                 .clip(cardShape)
         ) {
-            // Faint purple wave clipped inside card background (5% opacity)
+            // Faint purple wave + precision orbital rings inside treasury balance card
             Canvas(modifier = Modifier.matchParentSize()) {
                 val w = size.width
                 val h = size.height
@@ -468,7 +483,7 @@ private fun HeroBalanceCard(
                     path = cardWave,
                     brush = Brush.linearGradient(
                         colors = listOf(
-                            HomeTokens.Purple700.copy(alpha = 0.05f),
+                            HomeTokens.Purple700.copy(alpha = 0.06f),
                             HomeTokens.Purple500.copy(alpha = 0.05f),
                             HomeTokens.Purple400.copy(alpha = 0.04f)
                         ),
@@ -476,7 +491,35 @@ private fun HeroBalanceCard(
                         end = Offset(w, h)
                     )
                 )
+                drawCircle(
+                    color = HomeTokens.Purple500.copy(alpha = 0.07f),
+                    radius = w * 0.28f,
+                    center = Offset(w * 0.92f, h * 0.14f),
+                    style = Stroke(width = 1.dp.toPx())
+                )
+                drawCircle(
+                    color = HomeTokens.Purple400.copy(alpha = 0.06f),
+                    radius = w * 0.18f,
+                    center = Offset(w * 0.92f, h * 0.14f),
+                    style = Stroke(width = 1.dp.toPx())
+                )
             }
+
+            // Crisp full-width top gradient accent strip
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(3.5.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                HomeTokens.Purple700,
+                                HomeTokens.Purple500,
+                                HomeTokens.Purple400
+                            )
+                        )
+                    )
+            )
 
             Column(
                 modifier = Modifier
@@ -484,14 +527,20 @@ private fun HeroBalanceCard(
                     .padding(horizontal = 24.dp, vertical = 28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Short 28x3dp purple accent bar above label
-                Box(
-                    modifier = Modifier
-                        .width(28.dp)
-                        .height(3.dp)
-                        .clip(RoundedCornerShape(percent = 50))
-                        .background(HomeTokens.Purple500)
-                )
+                Surface(
+                    shape = RoundedCornerShape(percent = 50),
+                    color = HomeTokens.Purple50
+                ) {
+                    Text(
+                        text = "OPENING BALANCE",
+                        fontFamily = ValteSansFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                        letterSpacing = 0.8.sp,
+                        color = HomeTokens.Purple700,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(12.dp))
 
@@ -612,13 +661,24 @@ private fun HomeStartCalculationButton(
                 .testTag("home_start_calculation_button"),
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = text,
-                fontFamily = ValteSansFamily,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 17.sp,
-                color = Color.White
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = text,
+                    fontFamily = ValteSansFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 17.sp,
+                    color = Color.White
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
         }
     }
 }

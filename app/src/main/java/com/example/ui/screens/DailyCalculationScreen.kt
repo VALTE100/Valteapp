@@ -86,6 +86,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -136,9 +137,10 @@ private object CalcTokens {
     val Purple400 = Color(0xFFA855F7)
     val Purple50 = Color(0xFFF4F0FF)
 
+    val Canvas = Color(0xFFF7F5FC)
     val Background = Color(0xFFFFFFFF)
     val SurfaceSoft = Color(0xFFFAF8FF)
-    val Border = Color(0xFFECE9F5)
+    val Border = Color(0xFFE6E1F4)
     val InputBorder = Color(0xFFE4DFF2)
 
     val TextPrimary = Color(0xFF1F2430)
@@ -425,7 +427,7 @@ fun DailyCalculationScreen(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(CalcTokens.Background)
+            .background(CalcTokens.Canvas)
     ) {
         val screenWidthDp = maxWidth.value
 
@@ -766,20 +768,29 @@ private fun DailyCalcAppBar(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(CalcTokens.Background)
+            .background(CalcTokens.Canvas)
     ) {
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(statusTop + 72.dp)
+                .height(statusTop + 74.dp)
         ) {
             val w = size.width
             val h = size.height
+            val backWave = Path().apply {
+                moveTo(0f, 0f)
+                lineTo(w, 0f)
+                lineTo(w, h * 0.88f)
+                cubicTo(w * 0.68f, h * 1.07f, w * 0.30f, h * 0.78f, 0f, h * 0.94f)
+                close()
+            }
+            drawPath(backWave, color = CalcTokens.Purple500.copy(alpha = 0.14f))
+
             val wave = Path().apply {
                 moveTo(0f, 0f)
                 lineTo(w, 0f)
                 lineTo(w, h * 0.80f)
-                cubicTo(w * 0.68f, h * 1.02f, w * 0.30f, h * 0.72f, 0f, h * 0.88f)
+                cubicTo(w * 0.68f, h * 1.01f, w * 0.30f, h * 0.72f, 0f, h * 0.88f)
                 close()
             }
             drawPath(
@@ -800,6 +811,22 @@ private fun DailyCalcAppBar(
                 radius = w * 0.32f,
                 center = Offset(w * 0.90f, h * 0.22f)
             )
+            drawCircle(
+                color = Color.White.copy(alpha = 0.12f),
+                radius = w * 0.21f,
+                center = Offset(w * 0.90f, h * 0.22f),
+                style = Stroke(width = 1.2.dp.toPx())
+            )
+            val dotSpacing = 14.dp.toPx()
+            for (r in 0 until 2) {
+                for (c in 0 until 5) {
+                    drawCircle(
+                        color = Color.White.copy(alpha = (0.20f - c * 0.03f).coerceAtLeast(0.05f)),
+                        radius = 1.4.dp.toPx(),
+                        center = Offset(w * 0.72f + c * dotSpacing, statusTop.toPx() + 14.dp.toPx() + r * dotSpacing)
+                    )
+                }
+            }
         }
 
         Row(
@@ -1095,30 +1122,53 @@ private fun CalculatedBalanceBlock(
     }
     val scale = (widthFactor * lenFactor).coerceIn(0.66f, 1.0f)
 
+    val cardShape = RoundedCornerShape(22.dp)
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .shadow(
+                elevation = 14.dp,
+                shape = cardShape,
+                ambientColor = if (isNegative) CalcTokens.Red.copy(alpha = 0.12f) else CalcTokens.Purple700.copy(alpha = 0.07f),
+                spotColor = if (isNegative) CalcTokens.Red.copy(alpha = 0.16f) else CalcTokens.Purple700.copy(alpha = 0.12f)
+            )
             .semantics(mergeDescendants = true) {
                 liveRegion = LiveRegionMode.Polite
                 contentDescription = "Calculated ending balance, ${sign}ETB $formattedNumber"
             },
-        shape = RoundedCornerShape(20.dp),
-        color = CalcTokens.SurfaceSoft,
+        shape = cardShape,
+        color = CalcTokens.Background,
         border = BorderStroke(1.dp, if (isNegative) CalcTokens.Red.copy(alpha = 0.35f) else CalcTokens.Border)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 18.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = stringResource(R.string.label_calculated_ending_balance),
-                fontFamily = ValteSansFamily,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 14.sp,
-                color = CalcTokens.TextSecondary
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(3.5.dp)
+                    .background(
+                        brush = if (isNegative) {
+                            Brush.horizontalGradient(listOf(CalcTokens.Red, Color(0xFFFF8A90)))
+                        } else {
+                            Brush.horizontalGradient(
+                                listOf(CalcTokens.Purple700, CalcTokens.Purple500, CalcTokens.Purple400)
+                            )
+                        }
+                    )
             )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = stringResource(R.string.label_calculated_ending_balance),
+                    fontFamily = ValteSansFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp,
+                    color = CalcTokens.TextSecondary
+                )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = buildAnnotatedString {
@@ -1173,6 +1223,7 @@ private fun CalculatedBalanceBlock(
                 amountText = if (creditMinor > 0L) "-${EtbFormatter.format(creditMinor)}" else EtbFormatter.format(0L),
                 amountColor = if (creditMinor > 0L) CalcTokens.Red else CalcTokens.TextSecondary
             )
+            }
         }
     }
 }
