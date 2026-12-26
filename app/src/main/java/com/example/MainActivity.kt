@@ -38,6 +38,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.local.ValteDatabase
 import com.example.data.repository.LocalValteRepository
+import com.example.data.auth.FirebaseAuthService
+import com.example.data.sync.FirebaseCloudSync
 import com.example.ui.ValteScreen
 import com.example.ui.ValteViewModel
 import com.example.ui.ValteViewModelFactory
@@ -70,8 +72,9 @@ class MainActivity : ComponentActivity() {
             workingStateDao = db.workingStateDao(),
             dailyHistoryDao = db.dailyHistoryDao()
         )
-        val authService = com.example.data.auth.DefaultAuthService(repository)
-        val factory = ValteViewModelFactory(repository, authService)
+        val authService = FirebaseAuthService()
+        val cloudSyncService = FirebaseCloudSync()
+        val factory = ValteViewModelFactory(repository, authService, cloudSyncService)
 
         setContent {
             ValteTheme {
