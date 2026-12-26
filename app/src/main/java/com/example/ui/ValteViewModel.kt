@@ -326,6 +326,9 @@ class ValteViewModel(
             result.onSuccess { session ->
                 inMemoryAuthSession = session
                 val user = session.user
+                session.firebaseUid?.let { uid ->
+                    runCatching { cloudSyncService?.sync(uid, user.branchName, repository) }
+                }
                 val workingDate = repository.getActiveWorkingDate()
                 observeHistory(user.branchName)
                 loadWorkingStateForDate(user.branchName, workingDate)
@@ -362,8 +365,12 @@ class ValteViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(isBusy = true, authError = null) }
             val result = authService.registerWithEmail(fullName, username, password)
-            result.onSuccess { user ->
-                inMemoryAuthSession = AuthSession(user = user, idTokenInMemory = null)
+            result.onSuccess { session ->
+                inMemoryAuthSession = session
+                val user = session.user
+                session.firebaseUid?.let { uid ->
+                    runCatching { cloudSyncService?.sync(uid, user.branchName, repository) }
+                }
                 val workingDate = repository.getActiveWorkingDate()
                 observeHistory(user.branchName)
                 loadWorkingStateForDate(user.branchName, workingDate)
@@ -522,10 +529,12 @@ class ValteViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(isBusy = true) }
             persistWorkingStateNow()
+            val syncMessage = syncCloudIfSignedIn()
             _uiState.update {
                 it.copy(
                     isBusy = false,
-                    currentScreen = ValteScreen.DailyCalculation
+                    currentScreen = ValteScreen.DailyCalculation,
+                    feedbackMessage = syncMessage
                 )
             }
         }
@@ -612,6 +621,9 @@ class ValteViewModel(
         viewModelScope.launch {
             val branch = _uiState.value.branchName
             repository.deleteDailyHistory(branch, businessDate)
+            inMemoryAuthSession?.firebaseUid?.let { uid ->
+                runCatching { cloudSyncService?.deleteHistory(uid, branch, businessDate) }
+            }
             _uiState.update { state ->
                 val isCurrentDate = state.workingDate == businessDate
                 state.copy(
@@ -673,6 +685,16 @@ class ValteViewModel(
                     feedbackMessage = "Moved to ${DateUtils.formatDisplayDate(nextDate)}. Previous quantities retained."
                 )
             }
+        }
+    }
+
+    private suspend fun syncCloudIfSignedIn(): String? {
+        val uid = inMemoryAuthSession?.firebaseUid ?: return null
+        return try {
+            cloudSyncService?.sync(uid, _uiState.value.branchName, repository)
+            "Cloud backup complete."
+        } catch (_: Exception) {
+            "Saved on this phone. Cloud backup will retry when internet is available."
         }
     }
 
