@@ -9,6 +9,7 @@ import com.example.data.auth.AuthSession
 import com.example.data.auth.DefaultAuthService
 import com.example.data.repository.LocalValteRepository
 import com.example.data.repository.ValteRepository
+import com.example.data.sync.CloudSyncService
 import com.example.domain.AuditTrailEntry
 import com.example.domain.BUNDLE_DENOMINATIONS
 import com.example.domain.CashCalculator
@@ -112,7 +113,8 @@ data class ValteUiState(
 
 class ValteViewModel(
     private val repository: ValteRepository,
-    private val authService: AuthService = DefaultAuthService(repository)
+    private val authService: AuthService = DefaultAuthService(repository),
+    private val cloudSyncService: CloudSyncService? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ValteUiState())
@@ -133,13 +135,19 @@ class ValteViewModel(
     private fun bootstrap() {
         viewModelScope.launch {
             repository.ensureSeedData()
-            val activeUser = repository.getActiveUser()
+            val restoredSession = authService.currentSession()
+            inMemoryAuthSession = restoredSession
+            if (restoredSession == null) repository.setActiveUsername(null)
+            val activeUser = restoredSession?.user ?: repository.getActiveUser()
             val branch = activeUser?.branchName ?: DEFAULT_BRANCH_NAME
             val today = DateUtils.todayIso()
             val storedDate = repository.getActiveWorkingDate()
             // Advance stale dates to today (Africa/Addis_Ababa) while ALWAYS keeping working inputs.
             val workingDate = if (storedDate < today) today else storedDate
             repository.setActiveWorkingDate(workingDate)
+            restoredSession?.firebaseUid?.let { uid ->
+                runCatching { cloudSyncService?.sync(uid, branch, repository) }
+            }
 
             observeHistory(branch)
             loadWorkingStateForDate(branch, workingDate)
@@ -283,6 +291,9 @@ class ValteViewModel(
             result.onSuccess { session ->
                 inMemoryAuthSession = session
                 val user = session.user
+                session.firebaseUid?.let { uid ->
+                    runCatching { cloudSyncService?.sync(uid, user.branchName, repository) }
+                }
                 val workingDate = repository.getActiveWorkingDate()
                 observeHistory(user.branchName)
                 loadWorkingStateForDate(user.branchName, workingDate)
@@ -350,7 +361,7 @@ class ValteViewModel(
         }
         viewModelScope.launch {
             _uiState.update { it.copy(isBusy = true, authError = null) }
-            val result = repository.registerDemo(fullName, username, password)
+            val result = authService.registerWithEmail(fullName, username, password)
             result.onSuccess { user ->
                 inMemoryAuthSession = AuthSession(user = user, idTokenInMemory = null)
                 val workingDate = repository.getActiveWorkingDate()
@@ -376,6 +387,7 @@ class ValteViewModel(
     }
 
     fun signOut() {
+        authService.signOut()
         inMemoryAuthSession = null
         repository.setActiveUsername(null)
         _uiState.update {
@@ -664,6 +676,16 @@ class ValteViewModel(
         }
     }
 
+    private suspend fun syncCloudIfSignedIn(): String? {
+        val uid = inMemoryAuthSession?.firebaseUid ?: return null
+        return try {
+            cloudSyncService?.sync(uid, _uiState.value.branchName, repository)
+            "Cloud backup complete."
+        } catch (_: Exception) {
+            "Saved on this phone. Cloud backup will retry when internet is available."
+        }
+    }
+
     fun clearFeedback() {
         _uiState.update { it.copy(feedbackMessage = null) }
     }
@@ -679,12 +701,13 @@ class ValteViewModel(
 
 class ValteViewModelFactory(
     private val repository: ValteRepository,
-    private val authService: AuthService = DefaultAuthService(repository)
+    private val authService: AuthService = DefaultAuthService(repository),
+    private val cloudSyncService: CloudSyncService? = null
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         if (modelClass.isAssignableFrom(ValteViewModel::class.java)) {
-            return ValteViewModel(repository, authService) as T
+            return ValteViewModel(repository, authService, cloudSyncService) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
     }
