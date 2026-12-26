@@ -27,6 +27,7 @@
     <string name="action_finalize">Finalize Record</string>
     <string name="action_finish">Finish</string>
     <string name="action_history">History</string>
+    <string name="label_calculated_ending_balance">Calculated Ending Balance</string>
     <string name="label_previous_ending_balance">Previous Ending Balance</string>
     <string name="label_bundle_cash">Bundle Cash</string>
     <string name="label_bundle_rule">One bundle = 1,000 notes</string>
