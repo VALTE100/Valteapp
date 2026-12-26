@@ -3,6 +3,8 @@ package com.example.ui.screens
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,7 +40,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -49,6 +54,7 @@ import com.example.R
 import com.example.ui.components.ValteGradientButton
 import com.example.ui.components.ValteOnboardingTopWave
 import com.example.ui.components.ValteSoftBottomWave
+import com.example.ui.theme.ValteGradientEnd
 import com.example.ui.theme.ValteLavenderMuted
 import com.example.ui.theme.ValteLavenderSurface
 import com.example.ui.theme.ValtePrimaryPurple
@@ -57,11 +63,15 @@ import com.example.ui.theme.ValteSecondaryPurple
 import com.example.ui.theme.ValteSecondaryText
 import kotlinx.coroutines.launch
 
+private val OnboardingCanvas = Color(0xFFF7F5FC)
+private val OnboardingCardBorder = Color(0xFFE6E1F4)
+
 private data class OnboardingPageData(
     val titleRes: Int,
     val descRes: Int,
     val icon: ImageVector,
-    val iconContentDesc: String
+    val iconContentDesc: String,
+    val accent: Color
 )
 
 private val onboardingPages = listOf(
@@ -69,19 +79,22 @@ private val onboardingPages = listOf(
         titleRes = R.string.onboarding_title_1,
         descRes = R.string.onboarding_desc_1,
         icon = Icons.Rounded.Calculate,
-        iconContentDesc = "Calculator icon"
+        iconContentDesc = "Calculator icon",
+        accent = Color(0xFF6A35E0)
     ),
     OnboardingPageData(
         titleRes = R.string.onboarding_title_2,
         descRes = R.string.onboarding_desc_2,
         icon = Icons.Rounded.Payments,
-        iconContentDesc = "Banknotes icon"
+        iconContentDesc = "Banknotes icon",
+        accent = Color(0xFF7C3AED)
     ),
     OnboardingPageData(
         titleRes = R.string.onboarding_title_3,
         descRes = R.string.onboarding_desc_3,
         icon = Icons.Rounded.CheckCircle,
-        iconContentDesc = "Verification check icon"
+        iconContentDesc = "Verification check icon",
+        accent = Color(0xFF18B89A)
     )
 )
 
@@ -97,7 +110,7 @@ fun OnboardingScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.White)
+            .background(OnboardingCanvas)
     ) {
         ValteOnboardingTopWave(modifier = Modifier.align(Alignment.TopStart))
         ValteSoftBottomWave(modifier = Modifier.align(Alignment.BottomCenter))
@@ -126,38 +139,98 @@ fun OnboardingScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    Surface(
-                        modifier = Modifier
-                            .size(136.dp)
-                            .shadow(
-                                elevation = 18.dp,
-                                shape = RoundedCornerShape(30.dp),
-                                ambientColor = ValtePrimaryPurple.copy(alpha = 0.16f),
-                                spotColor = ValtePrimaryPurple.copy(alpha = 0.16f)
-                            ),
-                        shape = RoundedCornerShape(30.dp),
-                        color = Color.White
+                    // Smart geometric orbital medallion surrounding the crisp M3 icon
+                    Box(
+                        modifier = Modifier.size(220.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(ValteLavenderSurface.copy(alpha = 0.32f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = item.icon,
-                                contentDescription = item.iconContentDesc,
-                                tint = ValteSecondaryPurple,
-                                modifier = Modifier.size(66.dp)
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val cx = size.width / 2f
+                            val cy = size.height / 2f
+                            drawCircle(
+                                color = item.accent.copy(alpha = 0.06f),
+                                radius = size.minDimension * 0.46f,
+                                center = Offset(cx, cy)
                             )
+                            drawCircle(
+                                color = item.accent.copy(alpha = 0.14f),
+                                radius = size.minDimension * 0.45f,
+                                center = Offset(cx, cy),
+                                style = Stroke(width = 1.2.dp.toPx())
+                            )
+                            drawCircle(
+                                color = item.accent.copy(alpha = 0.10f),
+                                radius = size.minDimension * 0.36f,
+                                center = Offset(cx, cy),
+                                style = Stroke(width = 1.dp.toPx())
+                            )
+                            // Floating precision dots on outer ring
+                            drawCircle(
+                                color = item.accent.copy(alpha = 0.70f),
+                                radius = 5.dp.toPx(),
+                                center = Offset(cx + size.minDimension * 0.32f, cy - size.minDimension * 0.32f)
+                            )
+                            drawCircle(
+                                color = ValteGradientEnd.copy(alpha = 0.45f),
+                                radius = 4.dp.toPx(),
+                                center = Offset(cx - size.minDimension * 0.38f, cy + size.minDimension * 0.22f)
+                            )
+                            drawCircle(
+                                color = item.accent.copy(alpha = 0.30f),
+                                radius = 3.dp.toPx(),
+                                center = Offset(cx + size.minDimension * 0.42f, cy + size.minDimension * 0.16f)
+                            )
+                        }
+
+                        Surface(
+                            modifier = Modifier
+                                .size(128.dp)
+                                .shadow(
+                                    elevation = 20.dp,
+                                    shape = RoundedCornerShape(32.dp),
+                                    ambientColor = item.accent.copy(alpha = 0.22f),
+                                    spotColor = item.accent.copy(alpha = 0.24f)
+                                ),
+                            shape = RoundedCornerShape(32.dp),
+                            color = Color.White,
+                            border = BorderStroke(1.dp, OnboardingCardBorder)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(14.dp)
+                                    .clip(RoundedCornerShape(22.dp))
+                                    .background(
+                                        Brush.linearGradient(
+                                            colors = if (item.accent == Color(0xFF18B89A)) {
+                                                listOf(Color(0xFF18B89A), Color(0xFF28C7A8))
+                                            } else {
+                                                listOf(
+                                                    ValtePrimaryPurple,
+                                                    ValteSecondaryPurple,
+                                                    ValteGradientEnd
+                                                )
+                                            }
+                                        )
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = item.icon,
+                                    contentDescription = item.iconContentDesc,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(54.dp)
+                                )
+                            }
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(48.dp))
+                    Spacer(modifier = Modifier.height(34.dp))
 
                     Text(
                         text = stringResource(item.titleRes),
                         style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
                         color = ValtePrimaryText,
                         textAlign = TextAlign.Center
                     )
@@ -182,7 +255,7 @@ fun OnboardingScreen(
                 repeat(onboardingPages.size) { idx ->
                     val selected = pagerState.currentPage == idx
                     val width by animateDpAsState(
-                        targetValue = if (selected) 24.dp else 8.dp,
+                        targetValue = if (selected) 26.dp else 8.dp,
                         animationSpec = tween(220),
                         label = "indicator_width"
                     )
