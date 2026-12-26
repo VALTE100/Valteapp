@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -146,7 +147,7 @@ class ValteViewModel(
             val workingDate = if (storedDate < today) today else storedDate
             repository.setActiveWorkingDate(workingDate)
             restoredSession?.firebaseUid?.let { uid ->
-                runCatching { cloudSyncService?.sync(uid, branch, repository) }
+                runCatching { withTimeoutOrNull(5_000L) { cloudSyncService?.sync(uid, branch, repository) } }
             }
 
             observeHistory(branch)
@@ -292,7 +293,7 @@ class ValteViewModel(
                 inMemoryAuthSession = session
                 val user = session.user
                 session.firebaseUid?.let { uid ->
-                    runCatching { cloudSyncService?.sync(uid, user.branchName, repository) }
+                    runCatching { withTimeoutOrNull(5_000L) { cloudSyncService?.sync(uid, user.branchName, repository) } }
                 }
                 val workingDate = repository.getActiveWorkingDate()
                 observeHistory(user.branchName)
@@ -691,7 +692,7 @@ class ValteViewModel(
     private suspend fun syncCloudIfSignedIn(): String? {
         val uid = inMemoryAuthSession?.firebaseUid ?: return null
         return try {
-            cloudSyncService?.sync(uid, _uiState.value.branchName, repository)
+            withTimeoutOrNull(5_000L) { cloudSyncService?.sync(uid, _uiState.value.branchName, repository) }
             "Cloud backup complete."
         } catch (_: Exception) {
             "Saved on this phone. Cloud backup will retry when internet is available."
