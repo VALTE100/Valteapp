@@ -90,10 +90,10 @@ import com.example.ui.theme.ValteSecondaryText
 
 @Composable
 private fun valteTextFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedContainerColor = ValteLavenderSurface,
-    unfocusedContainerColor = ValteLavenderSurface,
+    focusedContainerColor = Color.White,
+    unfocusedContainerColor = Color.White,
     focusedBorderColor = ValtePrimaryPurple,
-    unfocusedBorderColor = ValteLavenderBorder,
+    unfocusedBorderColor = Color(0xFFE4DFF2),
     focusedTextColor = ValtePrimaryText,
     unfocusedTextColor = ValtePrimaryText,
     cursorColor = ValtePrimaryPurple,
@@ -292,7 +292,7 @@ fun LoginScreen(
                         username = it
                         if (errorMessage != null) onClearError()
                     },
-                    label = "Email address",
+                    label = "Email or Username",
                     leadingIcon = Icons.Outlined.PersonOutline,
                     leadingIconContentDescription = "Email or username",
                     testTag = "login_username_input",
@@ -525,10 +525,11 @@ fun RegisterScreen(
     var confirmPassword by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
 
+    val registerCanvas = Color(0xFFF7F5FC)
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.White)
+            .background(registerCanvas)
     ) {
         ValteSoftBottomWave(modifier = Modifier.align(Alignment.BottomCenter))
 
@@ -540,7 +541,7 @@ fun RegisterScreen(
                 .navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            ValteAuthWaveHeader()
+            ValteAuthWaveHeader(bottomColor = registerCanvas)
 
             Column(
                 modifier = Modifier
@@ -595,7 +596,7 @@ fun RegisterScreen(
                         Icon(Icons.Outlined.PersonOutline, contentDescription = "Full name")
                     },
                     singleLine = true,
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = valteTextFieldColors()
                 )
 
@@ -610,12 +611,12 @@ fun RegisterScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("register_username_input"),
-                    placeholder = { Text("Email address", color = ValteSecondaryText) },
+                    placeholder = { Text("Email or Username", color = ValteSecondaryText) },
                     leadingIcon = {
                         Icon(Icons.Outlined.MailOutline, contentDescription = "Email or username")
                     },
                     singleLine = true,
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = valteTextFieldColors(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
                 )
@@ -649,7 +650,7 @@ fun RegisterScreen(
                     visualTransformation = if (passwordVisible) VisualTransformation.None
                     else PasswordVisualTransformation(),
                     singleLine = true,
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = valteTextFieldColors(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
                 )
@@ -672,7 +673,7 @@ fun RegisterScreen(
                     visualTransformation = if (passwordVisible) VisualTransformation.None
                     else PasswordVisualTransformation(),
                     singleLine = true,
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = valteTextFieldColors(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
                 )
