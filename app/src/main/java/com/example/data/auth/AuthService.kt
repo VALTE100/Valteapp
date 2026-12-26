@@ -9,7 +9,7 @@ import kotlinx.coroutines.delay
  * Toggle to hide all demo indicators ("Demo mode" pill & "Use demo account" button)
  * when preparing a production build.
  */
-const val DEMO_MODE: Boolean = true
+const val DEMO_MODE: Boolean = false
 
 sealed class AuthFailure(override val message: String) : Exception(message) {
     data class InvalidCredentials(val reason: String) : AuthFailure(reason)
@@ -23,7 +23,8 @@ sealed class AuthFailure(override val message: String) : Exception(message) {
  */
 data class AuthSession(
     val user: DemoUser,
-    val idTokenInMemory: String? = null
+    val idTokenInMemory: String? = null,
+    val firebaseUid: String? = null
 )
 
 /**
@@ -34,6 +35,10 @@ data class AuthSession(
 interface AuthService {
     suspend fun signInWithEmail(username: String, password: String): Result<AuthSession>
     suspend fun signInWithGoogle(): Result<AuthSession>
+    suspend fun registerWithEmail(fullName: String, email: String, password: String): Result<AuthSession> =
+        Result.failure(UnsupportedOperationException("Firebase registration is not configured."))
+    suspend fun currentSession(): AuthSession? = null
+    fun signOut() {}
 }
 
 class DefaultAuthService(
@@ -58,6 +63,9 @@ class DefaultAuthService(
      * 2. Request a Google ID token via Credential Manager or Firebase GoogleAuthProvider.
      * 3. Return AuthSession(user = mappedProfile, idTokenInMemory = idToken) without persisting the token.
      */
+    override suspend fun registerWithEmail(fullName: String, email: String, password: String): Result<AuthSession> =
+        repository.registerDemo(fullName, email, password).map { AuthSession(user = it) }
+
     override suspend fun signInWithGoogle(): Result<AuthSession> {
         delay(1200L)
         return repository.loginDemo(
