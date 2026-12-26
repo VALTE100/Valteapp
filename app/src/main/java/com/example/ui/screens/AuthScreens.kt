@@ -292,7 +292,7 @@ fun LoginScreen(
                         username = it
                         if (errorMessage != null) onClearError()
                     },
-                    label = "Email or Username",
+                    label = "Email address",
                     leadingIcon = Icons.Outlined.PersonOutline,
                     leadingIconContentDescription = "Email or username",
                     testTag = "login_username_input",
@@ -610,7 +610,7 @@ fun RegisterScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("register_username_input"),
-                    placeholder = { Text("Email or Username", color = ValteSecondaryText) },
+                    placeholder = { Text("Email address", color = ValteSecondaryText) },
                     leadingIcon = {
                         Icon(Icons.Outlined.MailOutline, contentDescription = "Email or username")
                     },
