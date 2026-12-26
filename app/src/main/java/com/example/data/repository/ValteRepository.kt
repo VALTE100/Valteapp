@@ -6,18 +6,25 @@ import com.example.data.local.AuditTrailDao
 import com.example.data.local.AuditTrailEntity
 import com.example.data.local.DailyCashRecordDao
 import com.example.data.local.DailyCashRecordEntity
+import com.example.data.local.DailyHistoryDao
+import com.example.data.local.DailyHistoryEntity
 import com.example.data.local.UserAccountDao
 import com.example.data.local.UserAccountEntity
+import com.example.data.local.WorkingStateDao
+import com.example.data.local.WorkingStateEntity
 import com.example.domain.AuditTrailEntry
 import com.example.domain.BUNDLE_DENOMINATIONS
 import com.example.domain.CashCalculator
 import com.example.domain.DEFAULT_BRANCH_NAME
 import com.example.domain.DailyCashRecord
+import com.example.domain.DailyHistoryEntry
+import com.example.domain.DateUtils
 import com.example.domain.DemoUser
 import com.example.domain.EtbFormatter
 import com.example.domain.PETTY_DENOMINATIONS
 import com.example.domain.STATUS_DRAFT
 import com.example.domain.STATUS_FINALIZED
+import com.example.domain.WorkingStateSnapshot
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import android.util.Base64
@@ -45,6 +52,24 @@ interface ValteRepository {
         password: String
     ): Result<DemoUser>
 
+    // Independent persistent working table
+    suspend fun loadWorkingState(branchName: String = DEFAULT_BRANCH_NAME): WorkingStateSnapshot
+    suspend fun saveWorkingState(snapshot: WorkingStateSnapshot)
+
+    // Independent daily history (one record per working date: date, final balance, saved timestamp)
+    fun observeDailyHistory(branchName: String = DEFAULT_BRANCH_NAME): Flow<List<DailyHistoryEntry>>
+    suspend fun getDailyHistory(branchName: String, businessDate: String): DailyHistoryEntry?
+    suspend fun getLatestHistoryBefore(branchName: String, beforeDate: String): DailyHistoryEntry?
+    suspend fun getLatestHistory(branchName: String = DEFAULT_BRANCH_NAME): DailyHistoryEntry?
+    suspend fun saveDailyHistory(
+        branchName: String,
+        businessDate: String,
+        finalBalanceMinor: Long,
+        savedAt: Long = System.currentTimeMillis()
+    ): DailyHistoryEntry
+    suspend fun deleteDailyHistory(branchName: String, businessDate: String)
+
+    // Legacy daily records kept for migration/compatibility with existing audit views
     fun observeRecords(branchName: String = DEFAULT_BRANCH_NAME): Flow<List<DailyCashRecord>>
     fun observeAuditForDate(
         branchName: String = DEFAULT_BRANCH_NAME,
@@ -73,7 +98,9 @@ class LocalValteRepository(
     context: Context,
     private val userDao: UserAccountDao,
     private val recordDao: DailyCashRecordDao,
-    private val auditDao: AuditTrailDao
+    private val auditDao: AuditTrailDao,
+    private val workingStateDao: WorkingStateDao,
+    private val dailyHistoryDao: DailyHistoryDao
 ) : ValteRepository {
 
     private val prefs: SharedPreferences =
@@ -93,14 +120,20 @@ class LocalValteRepository(
         }.apply()
     }
 
-    override fun getActiveWorkingDate(): String =
-        prefs.getString(KEY_WORKING_DATE, INITIAL_WORKING_DATE) ?: INITIAL_WORKING_DATE
+    override fun getActiveWorkingDate(): String {
+        val today = DateUtils.todayIso()
+        val stored = prefs.getString(KEY_WORKING_DATE, null)
+        // Never remain stuck on a missing date or the old hardcoded prototype date.
+        return if (stored.isNullOrBlank()) today else stored
+    }
 
     override fun setActiveWorkingDate(isoDate: String) {
         prefs.edit().putString(KEY_WORKING_DATE, isoDate).apply()
     }
 
     override suspend fun ensureSeedData() {
+        // Keep demo login account available so existing local authentication continues to work.
+        // Operational cash records and history are NEVER silently seeded with fake numbers.
         if (userDao.countUsers() == 0) {
             val (salt, hash) = hashPassword("valte2026")
             userDao.insertUser(
@@ -111,102 +144,6 @@ class LocalValteRepository(
                     passwordHash = hash,
                     branchName = DEFAULT_BRANCH_NAME,
                     createdAt = System.currentTimeMillis()
-                )
-            )
-        }
-
-        if (recordDao.countRecords() == 0) {
-            val now = System.currentTimeMillis()
-            val prevDayMillis = now - 86_400_000L
-
-            // Seed finalized record for Mar 24, 2026 so Previous Ending Balance on Mar 25 = ETB 1,250,000.00
-            val prevBundle = mapOf(
-                200_00L to 5L,  // 1,000,000
-                100_00L to 2L,  //   200,000
-                50_00L to 1L,   //    50,000
-                10_00L to 0L,
-                5_00L to 0L
-            )
-            val prevPetty = CashCalculator.emptyCounts(PETTY_DENOMINATIONS)
-            val prevRecordId = recordDao.insertRecord(
-                DailyCashRecordEntity(
-                    branchName = DEFAULT_BRANCH_NAME,
-                    businessDate = "2026-03-24",
-                    previousEndingBalanceMinor = 1_100_000_00L,
-                    creditMinor = 100_000_00L,
-                    debitMinor = 250_000_00L,
-                    bundleCountsCsv = CashCalculator.encodeCounts(prevBundle),
-                    pettyCountsCsv = CashCalculator.encodeCounts(prevPetty),
-                    totalBundleCashMinor = 1_250_000_00L,
-                    totalPettyCashMinor = 0L,
-                    physicalCashMinor = 1_250_000_00L,
-                    calculatedBalanceMinor = 1_250_000_00L,
-                    differenceMinor = 0L,
-                    status = STATUS_FINALIZED,
-                    updatedBy = "Branch Officer",
-                    updatedAt = prevDayMillis,
-                    finalizedAt = prevDayMillis
-                )
-            )
-            auditDao.insertAudit(
-                AuditTrailEntity(
-                    recordId = prevRecordId,
-                    branchName = DEFAULT_BRANCH_NAME,
-                    businessDate = "2026-03-24",
-                    action = "FINALIZED",
-                    actorName = "Branch Officer",
-                    summary = "Opening seed record finalized at ETB 1,250,000.00 (balanced).",
-                    physicalCashMinor = 1_250_000_00L,
-                    calculatedBalanceMinor = 1_250_000_00L,
-                    differenceMinor = 0L,
-                    timestamp = prevDayMillis
-                )
-            )
-
-            // Seed Mar 25, 2026 draft balanced under Previous + DR - CR
-            val sampleBundle = CashCalculator.sampleBundleCounts() // 1,450,000 ETB
-            val samplePetty = CashCalculator.samplePettyCounts()   //    50,000 ETB
-            val bundleTotal = CashCalculator.totalBundleCashMinor(sampleBundle)
-            val pettyTotal = CashCalculator.totalPettyCashMinor(samplePetty)
-            val physical = CashCalculator.physicalCashMinor(bundleTotal, pettyTotal)
-            val calculated = CashCalculator.calculatedBalanceMinor(
-                previousEndingBalanceMinor = 1_250_000_00L,
-                creditMinor = 250_000_00L,
-                debitMinor = 500_000_00L
-            )
-            val diff = CashCalculator.differenceMinor(physical, calculated)
-            val sampleId = recordDao.insertRecord(
-                DailyCashRecordEntity(
-                    branchName = DEFAULT_BRANCH_NAME,
-                    businessDate = INITIAL_WORKING_DATE,
-                    previousEndingBalanceMinor = 1_250_000_00L,
-                    creditMinor = 250_000_00L,
-                    debitMinor = 500_000_00L,
-                    bundleCountsCsv = CashCalculator.encodeCounts(sampleBundle),
-                    pettyCountsCsv = CashCalculator.encodeCounts(samplePetty),
-                    totalBundleCashMinor = bundleTotal,
-                    totalPettyCashMinor = pettyTotal,
-                    physicalCashMinor = physical,
-                    calculatedBalanceMinor = calculated,
-                    differenceMinor = diff,
-                    status = STATUS_DRAFT,
-                    updatedBy = "Branch Officer",
-                    updatedAt = now,
-                    finalizedAt = null
-                )
-            )
-            auditDao.insertAudit(
-                AuditTrailEntity(
-                    recordId = sampleId,
-                    branchName = DEFAULT_BRANCH_NAME,
-                    businessDate = INITIAL_WORKING_DATE,
-                    action = "CREATED",
-                    actorName = "System (Demo Seed)",
-                    summary = "Sample draft loaded: Physical ETB 1,500,000.00 vs Calculated ETB 1,500,000.00.",
-                    physicalCashMinor = physical,
-                    calculatedBalanceMinor = calculated,
-                    differenceMinor = diff,
-                    timestamp = now
                 )
             )
         }
@@ -265,6 +202,77 @@ class LocalValteRepository(
         return Result.success(DemoUser(entity.username, entity.fullName, entity.branchName))
     }
 
+    override suspend fun loadWorkingState(branchName: String): WorkingStateSnapshot {
+        val existing = workingStateDao.getByBranch(branchName)
+        if (existing != null) {
+            return existing.toDomain()
+        }
+        val empty = WorkingStateSnapshot(
+            branchName = branchName,
+            bundleCounts = CashCalculator.emptyCounts(BUNDLE_DENOMINATIONS),
+            pettyCounts = CashCalculator.emptyCounts(PETTY_DENOMINATIONS),
+            previousEndingBalanceMinor = DEFAULT_PREVIOUS_BALANCE_MINOR,
+            creditMinor = 0L,
+            debitMinor = 0L,
+            updatedAt = System.currentTimeMillis()
+        )
+        workingStateDao.upsert(empty.toEntity())
+        return empty
+    }
+
+    override suspend fun saveWorkingState(snapshot: WorkingStateSnapshot) {
+        workingStateDao.upsert(snapshot.toEntity())
+    }
+
+    override fun observeDailyHistory(branchName: String): Flow<List<DailyHistoryEntry>> =
+        dailyHistoryDao.observeByBranch(branchName).map { list -> list.map { it.toDomain() } }
+
+    override suspend fun getDailyHistory(
+        branchName: String,
+        businessDate: String
+    ): DailyHistoryEntry? =
+        dailyHistoryDao.getByBranchAndDate(branchName, businessDate)?.toDomain()
+
+    override suspend fun getLatestHistoryBefore(
+        branchName: String,
+        beforeDate: String
+    ): DailyHistoryEntry? =
+        dailyHistoryDao.getLatestBefore(branchName, beforeDate)?.toDomain()
+
+    override suspend fun getLatestHistory(branchName: String): DailyHistoryEntry? =
+        dailyHistoryDao.getLatestByBranch(branchName)?.toDomain()
+
+    override suspend fun saveDailyHistory(
+        branchName: String,
+        businessDate: String,
+        finalBalanceMinor: Long,
+        savedAt: Long
+    ): DailyHistoryEntry {
+        val existing = dailyHistoryDao.getByBranchAndDate(branchName, businessDate)
+        return if (existing == null) {
+            val entity = DailyHistoryEntity(
+                branchName = branchName,
+                businessDate = businessDate,
+                finalBalanceMinor = finalBalanceMinor,
+                savedAt = savedAt
+            )
+            val id = dailyHistoryDao.insert(entity)
+            entity.copy(id = id).toDomain()
+        } else {
+            val updated = existing.copy(
+                finalBalanceMinor = finalBalanceMinor,
+                savedAt = savedAt
+            )
+            dailyHistoryDao.update(updated)
+            updated.toDomain()
+        }
+    }
+
+    override suspend fun deleteDailyHistory(branchName: String, businessDate: String) {
+        // Strictly deletes ONLY from daily_history; NEVER touches working_state.
+        dailyHistoryDao.deleteByBranchAndDate(branchName, businessDate)
+    }
+
     override fun observeRecords(branchName: String): Flow<List<DailyCashRecord>> =
         recordDao.observeRecordsByBranch(branchName).map { list -> list.map { it.toDomain() } }
 
@@ -283,6 +291,8 @@ class LocalValteRepository(
         branchName: String,
         businessDate: String
     ): Long {
+        val latestHistory = dailyHistoryDao.getLatestBefore(branchName, businessDate)
+        if (latestHistory != null) return latestHistory.finalBalanceMinor
         val latestPrior = recordDao.getLatestFinalizedBefore(branchName, businessDate)
         return latestPrior?.physicalCashMinor ?: DEFAULT_PREVIOUS_BALANCE_MINOR
     }
@@ -459,11 +469,38 @@ class LocalValteRepository(
         timestamp = timestamp
     )
 
+    private fun WorkingStateEntity.toDomain(): WorkingStateSnapshot = WorkingStateSnapshot(
+        branchName = branchName,
+        bundleCounts = CashCalculator.decodeCounts(bundleCountsCsv, BUNDLE_DENOMINATIONS),
+        pettyCounts = CashCalculator.decodeCounts(pettyCountsCsv, PETTY_DENOMINATIONS),
+        previousEndingBalanceMinor = previousEndingBalanceMinor,
+        creditMinor = creditMinor,
+        debitMinor = debitMinor,
+        updatedAt = updatedAt
+    )
+
+    private fun WorkingStateSnapshot.toEntity(): WorkingStateEntity = WorkingStateEntity(
+        branchName = branchName,
+        bundleCountsCsv = CashCalculator.encodeCounts(bundleCounts),
+        pettyCountsCsv = CashCalculator.encodeCounts(pettyCounts),
+        previousEndingBalanceMinor = previousEndingBalanceMinor,
+        creditMinor = creditMinor,
+        debitMinor = debitMinor,
+        updatedAt = updatedAt
+    )
+
+    private fun DailyHistoryEntity.toDomain(): DailyHistoryEntry = DailyHistoryEntry(
+        id = id,
+        branchName = branchName,
+        businessDate = businessDate,
+        finalBalanceMinor = finalBalanceMinor,
+        savedAt = savedAt
+    )
+
     companion object {
         const val DEMO_USERNAME = "demo@valte.local"
         const val DEMO_PASSWORD = "valte2026"
-        const val INITIAL_WORKING_DATE = "2026-03-25"
-        const val DEFAULT_PREVIOUS_BALANCE_MINOR = 1_250_000_00L
+        const val DEFAULT_PREVIOUS_BALANCE_MINOR = 0L
 
         private const val KEY_ONBOARDING_SEEN = "onboarding_seen"
         private const val KEY_ACTIVE_USER = "active_user"

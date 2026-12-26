@@ -43,6 +43,7 @@ import com.example.ui.ValteViewModel
 import com.example.ui.ValteViewModelFactory
 import com.example.ui.screens.CashCountingScreen
 import com.example.ui.screens.DailyCalculationScreen
+import com.example.ui.screens.DeveloperSupportScreen
 import com.example.ui.screens.HistoryDetailScreen
 import com.example.ui.screens.HistoryListScreen
 import com.example.ui.screens.HomeScreen
@@ -50,6 +51,7 @@ import com.example.ui.screens.LoginScreen
 import com.example.ui.screens.OnboardingScreen
 import com.example.ui.screens.ReconciliationScreen
 import com.example.ui.screens.RegisterScreen
+import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SplashScreen
 import com.example.ui.theme.ValtePrimaryText
 import com.example.ui.theme.ValteTheme
@@ -64,7 +66,9 @@ class MainActivity : ComponentActivity() {
             context = applicationContext,
             userDao = db.userAccountDao(),
             recordDao = db.dailyCashRecordDao(),
-            auditDao = db.auditTrailDao()
+            auditDao = db.auditTrailDao(),
+            workingStateDao = db.workingStateDao(),
+            dailyHistoryDao = db.dailyHistoryDao()
         )
         val authService = com.example.data.auth.DefaultAuthService(repository)
         val factory = ValteViewModelFactory(repository, authService)
@@ -157,6 +161,7 @@ private fun ValteAppRoot(factory: ValteViewModelFactory) {
                     onCountUpCompleted = { hasAnimatedHomeBalance = true },
                     onStartCalculation = viewModel::startCalculation,
                     onOpenHistory = { viewModel.navigateTo(ValteScreen.History) },
+                    onOpenSettings = { viewModel.navigateTo(ValteScreen.Settings) },
                     onSignOut = viewModel::signOut
                 )
 
@@ -177,6 +182,7 @@ private fun ValteAppRoot(factory: ValteViewModelFactory) {
                     onBack = viewModel::navigateBack,
                     onCreditChange = viewModel::updateCreditInput,
                     onDebitChange = viewModel::updateDebitInput,
+                    onUpdatePreviousBalance = viewModel::updatePreviousEndingBalance,
                     onContinue = viewModel::proceedToReconciliation
                 )
 
@@ -195,6 +201,7 @@ private fun ValteAppRoot(factory: ValteViewModelFactory) {
                     records = state.historyRecords,
                     onBack = viewModel::navigateBack,
                     onSelectRecord = { date -> viewModel.navigateTo(ValteScreen.HistoryDetail(date)) },
+                    onDeleteRecord = viewModel::deleteHistoryEntry,
                     onStartNextDay = viewModel::startNextWorkingDay
                 )
 
@@ -202,11 +209,20 @@ private fun ValteAppRoot(factory: ValteViewModelFactory) {
                     val record = state.historyRecords.find { it.businessDate == screen.businessDate }
                     HistoryDetailScreen(
                         record = record,
-                        auditEntries = state.selectedDateAudit,
                         onBack = viewModel::navigateBack,
-                        onOpenForEditing = viewModel::openRecordForEditing
+                        onOpenForEditing = viewModel::openRecordForEditing,
+                        onDeleteRecord = viewModel::deleteHistoryEntry
                     )
                 }
+
+                ValteScreen.Settings -> SettingsScreen(
+                    onBack = viewModel::navigateBack,
+                    onOpenDeveloperSupport = { viewModel.navigateTo(ValteScreen.DeveloperSupport) }
+                )
+
+                ValteScreen.DeveloperSupport -> DeveloperSupportScreen(
+                    onBack = viewModel::navigateBack
+                )
             }
         }
 

@@ -14,12 +14,14 @@ import com.example.domain.BUNDLE_DENOMINATIONS
 import com.example.domain.CashCalculator
 import com.example.domain.DEFAULT_BRANCH_NAME
 import com.example.domain.DailyCashRecord
+import com.example.domain.DailyHistoryEntry
 import com.example.domain.DateUtils
 import com.example.domain.DemoUser
 import com.example.domain.EtbFormatter
 import com.example.domain.PETTY_DENOMINATIONS
 import com.example.domain.STATUS_DRAFT
 import com.example.domain.STATUS_FINALIZED
+import com.example.domain.WorkingStateSnapshot
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +29,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 sealed interface ValteScreen {
     data object Splash : ValteScreen
@@ -39,6 +43,8 @@ sealed interface ValteScreen {
     data object Reconciliation : ValteScreen
     data object History : ValteScreen
     data class HistoryDetail(val businessDate: String) : ValteScreen
+    data object Settings : ValteScreen
+    data object DeveloperSupport : ValteScreen
 }
 
 data class ValteUiState(
@@ -48,7 +54,7 @@ data class ValteUiState(
     val isGoogleBusy: Boolean = false,
     val user: DemoUser? = null,
     val branchName: String = DEFAULT_BRANCH_NAME,
-    val workingDate: String = LocalValteRepository.INITIAL_WORKING_DATE,
+    val workingDate: String = DateUtils.todayIso(),
     val previousEndingBalanceMinor: Long = LocalValteRepository.DEFAULT_PREVIOUS_BALANCE_MINOR,
     val currentRecordStatus: String = STATUS_DRAFT,
     val currentRecordFinalizedAt: Long? = null,
@@ -64,7 +70,7 @@ data class ValteUiState(
     val googleAuthError: String? = null,
     val loginFailureCount: Int = 0,
     val feedbackMessage: String? = null,
-    val historyRecords: List<DailyCashRecord> = emptyList(),
+    val historyRecords: List<DailyHistoryEntry> = emptyList(),
     val selectedDateAudit: List<AuditTrailEntry> = emptyList()
 ) {
     val totalBundleCashMinor: Long
@@ -94,7 +100,8 @@ data class ValteUiState(
 
     val greetingLabel: String
         get() {
-            val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+            val hour = java.util.Calendar.getInstance(DateUtils.ethiopiaTimeZone)
+                .get(java.util.Calendar.HOUR_OF_DAY)
             return when (hour) {
                 in 5..11 -> "Good morning"
                 in 12..17 -> "Good afternoon"
@@ -114,6 +121,8 @@ class ValteViewModel(
     // Kept strictly in memory only; never persisted to plain-text storage.
     private var inMemoryAuthSession: AuthSession? = null
 
+    private val workingStateWriteMutex = Mutex()
+
     private var historyJob: Job? = null
     private var auditJob: Job? = null
 
@@ -125,11 +134,15 @@ class ValteViewModel(
         viewModelScope.launch {
             repository.ensureSeedData()
             val activeUser = repository.getActiveUser()
-            val workingDate = repository.getActiveWorkingDate()
             val branch = activeUser?.branchName ?: DEFAULT_BRANCH_NAME
+            val today = DateUtils.todayIso()
+            val storedDate = repository.getActiveWorkingDate()
+            // Advance stale dates to today (Africa/Addis_Ababa) while ALWAYS keeping working inputs.
+            val workingDate = if (storedDate < today) today else storedDate
+            repository.setActiveWorkingDate(workingDate)
 
             observeHistory(branch)
-            loadWorkingDate(branch, workingDate)
+            loadWorkingStateForDate(branch, workingDate)
 
             _uiState.update {
                 it.copy(
@@ -154,7 +167,7 @@ class ValteViewModel(
     private fun observeHistory(branchName: String) {
         historyJob?.cancel()
         historyJob = viewModelScope.launch {
-            repository.observeRecords(branchName).collect { list ->
+            repository.observeDailyHistory(branchName).collect { list ->
                 _uiState.update { it.copy(historyRecords = list) }
             }
         }
@@ -169,45 +182,65 @@ class ValteViewModel(
         }
     }
 
-    private suspend fun loadWorkingDate(branchName: String, businessDate: String) {
-        val prevBalance = repository.getPreviousEndingBalanceMinor(branchName, businessDate)
-        val existing = repository.getRecord(branchName, businessDate)
-        if (existing != null) {
-            _uiState.update {
-                it.copy(
-                    branchName = branchName,
-                    workingDate = businessDate,
-                    previousEndingBalanceMinor = existing.previousEndingBalanceMinor,
-                    currentRecordStatus = existing.status,
-                    currentRecordFinalizedAt = existing.finalizedAt,
-                    bundleCounts = existing.bundleCounts,
-                    pettyCounts = existing.pettyCounts,
-                    creditMinor = existing.creditMinor,
-                    debitMinor = existing.debitMinor,
-                    creditInput = EtbFormatter.formatPlainInput(existing.creditMinor),
-                    debitInput = EtbFormatter.formatPlainInput(existing.debitMinor),
-                    creditError = null,
-                    debitError = null
-                )
+    /**
+     * Loads the employee's persistent working table without EVER resetting quantities
+     * when the date changes or the app reopens.
+     */
+    private suspend fun loadWorkingStateForDate(branchName: String, businessDate: String) {
+        val working = workingStateWriteMutex.withLock {
+            repository.loadWorkingState(branchName)
+        }
+        val existingHistory = repository.getDailyHistory(branchName, businessDate)
+        _uiState.update {
+            it.copy(
+                branchName = branchName,
+                workingDate = businessDate,
+                previousEndingBalanceMinor = working.previousEndingBalanceMinor,
+                currentRecordStatus = if (existingHistory != null) STATUS_FINALIZED else STATUS_DRAFT,
+                currentRecordFinalizedAt = existingHistory?.savedAt,
+                bundleCounts = working.bundleCounts,
+                pettyCounts = working.pettyCounts,
+                creditMinor = working.creditMinor,
+                debitMinor = working.debitMinor,
+                creditInput = EtbFormatter.formatPlainInput(working.creditMinor),
+                debitInput = EtbFormatter.formatPlainInput(working.debitMinor),
+                creditError = null,
+                debitError = null
+            )
+        }
+    }
+
+    private fun schedulePersistWorkingState() {
+        val state = _uiState.value
+        val snapshot = WorkingStateSnapshot(
+            branchName = state.branchName,
+            bundleCounts = state.bundleCounts.toMap(),
+            pettyCounts = state.pettyCounts.toMap(),
+            previousEndingBalanceMinor = state.previousEndingBalanceMinor,
+            creditMinor = state.creditMinor,
+            debitMinor = state.debitMinor,
+            updatedAt = System.currentTimeMillis()
+        )
+        viewModelScope.launch {
+            workingStateWriteMutex.withLock {
+                repository.saveWorkingState(snapshot)
             }
-        } else {
-            _uiState.update {
-                it.copy(
-                    branchName = branchName,
-                    workingDate = businessDate,
-                    previousEndingBalanceMinor = prevBalance,
-                    currentRecordStatus = STATUS_DRAFT,
-                    currentRecordFinalizedAt = null,
-                    bundleCounts = CashCalculator.emptyCounts(BUNDLE_DENOMINATIONS),
-                    pettyCounts = CashCalculator.emptyCounts(PETTY_DENOMINATIONS),
-                    creditMinor = 0L,
-                    debitMinor = 0L,
-                    creditInput = "",
-                    debitInput = "",
-                    creditError = null,
-                    debitError = null
-                )
-            }
+        }
+    }
+
+    private suspend fun persistWorkingStateNow() {
+        val state = _uiState.value
+        val snapshot = WorkingStateSnapshot(
+            branchName = state.branchName,
+            bundleCounts = state.bundleCounts.toMap(),
+            pettyCounts = state.pettyCounts.toMap(),
+            previousEndingBalanceMinor = state.previousEndingBalanceMinor,
+            creditMinor = state.creditMinor,
+            debitMinor = state.debitMinor,
+            updatedAt = System.currentTimeMillis()
+        )
+        workingStateWriteMutex.withLock {
+            repository.saveWorkingState(snapshot)
         }
     }
 
@@ -236,6 +269,8 @@ class ValteViewModel(
             ValteScreen.Reconciliation -> ValteScreen.DailyCalculation
             ValteScreen.History -> ValteScreen.Home
             is ValteScreen.HistoryDetail -> ValteScreen.History
+            ValteScreen.Settings -> ValteScreen.Home
+            ValteScreen.DeveloperSupport -> ValteScreen.Settings
         }
         _uiState.update { it.copy(currentScreen = target, authError = null) }
     }
@@ -250,7 +285,7 @@ class ValteViewModel(
                 val user = session.user
                 val workingDate = repository.getActiveWorkingDate()
                 observeHistory(user.branchName)
-                loadWorkingDate(user.branchName, workingDate)
+                loadWorkingStateForDate(user.branchName, workingDate)
                 _uiState.update {
                     it.copy(
                         user = user,
@@ -282,7 +317,7 @@ class ValteViewModel(
                 val user = session.user
                 val workingDate = repository.getActiveWorkingDate()
                 observeHistory(user.branchName)
-                loadWorkingDate(user.branchName, workingDate)
+                loadWorkingStateForDate(user.branchName, workingDate)
                 _uiState.update {
                     it.copy(
                         user = user,
@@ -320,7 +355,7 @@ class ValteViewModel(
                 inMemoryAuthSession = AuthSession(user = user, idTokenInMemory = null)
                 val workingDate = repository.getActiveWorkingDate()
                 observeHistory(user.branchName)
-                loadWorkingDate(user.branchName, workingDate)
+                loadWorkingStateForDate(user.branchName, workingDate)
                 _uiState.update {
                     it.copy(
                         user = user,
@@ -355,7 +390,7 @@ class ValteViewModel(
 
     fun startCalculation() {
         viewModelScope.launch {
-            loadWorkingDate(_uiState.value.branchName, _uiState.value.workingDate)
+            loadWorkingStateForDate(_uiState.value.branchName, _uiState.value.workingDate)
             _uiState.update { it.copy(currentScreen = ValteScreen.CashCounting) }
         }
     }
@@ -368,6 +403,7 @@ class ValteViewModel(
             updated[denominationMinor] = count
             state.copy(bundleCounts = updated)
         }
+        schedulePersistWorkingState()
     }
 
     fun stepBundleCount(denominationMinor: Long, delta: Long) {
@@ -377,6 +413,7 @@ class ValteViewModel(
             updated[denominationMinor] = (current + delta).coerceIn(0L, 999_999L)
             state.copy(bundleCounts = updated)
         }
+        schedulePersistWorkingState()
     }
 
     fun updatePettyCount(denominationMinor: Long, rawValue: String) {
@@ -387,6 +424,7 @@ class ValteViewModel(
             updated[denominationMinor] = count
             state.copy(pettyCounts = updated)
         }
+        schedulePersistWorkingState()
     }
 
     fun stepPettyCount(denominationMinor: Long, delta: Long) {
@@ -396,21 +434,29 @@ class ValteViewModel(
             updated[denominationMinor] = (current + delta).coerceIn(0L, 9_999_999L)
             state.copy(pettyCounts = updated)
         }
+        schedulePersistWorkingState()
     }
 
+    /**
+     * Explicit user-confirmed clear ONLY.
+     * Clears working counts in memory and persists the cleared state to working_state.
+     * NEVER touches daily history.
+     */
     fun clearCounts() {
         _uiState.update {
             it.copy(
                 bundleCounts = CashCalculator.emptyCounts(BUNDLE_DENOMINATIONS),
                 pettyCounts = CashCalculator.emptyCounts(PETTY_DENOMINATIONS),
-                feedbackMessage = "Counts cleared to zero."
+                feedbackMessage = "Working counts cleared to zero. History unchanged."
             )
         }
+        schedulePersistWorkingState()
     }
 
     fun loadSampleTestData() {
         _uiState.update {
             it.copy(
+                previousEndingBalanceMinor = 1_250_000_00L,
                 bundleCounts = CashCalculator.sampleBundleCounts(),
                 pettyCounts = CashCalculator.samplePettyCounts(),
                 creditMinor = 250_000_00L,
@@ -422,6 +468,16 @@ class ValteViewModel(
                 feedbackMessage = "Sample test values loaded."
             )
         }
+        schedulePersistWorkingState()
+    }
+
+    fun updatePreviousEndingBalance(raw: String) {
+        val sanitized = raw.filter { it.isDigit() || it == '.' || it == ',' }
+        val parsed = EtbFormatter.parseToMinor(sanitized) ?: return
+        _uiState.update {
+            it.copy(previousEndingBalanceMinor = parsed)
+        }
+        schedulePersistWorkingState()
     }
 
     fun updateCreditInput(raw: String) {
@@ -434,6 +490,7 @@ class ValteViewModel(
                 creditError = if (parsed == null) "Enter a valid non-negative amount." else null
             )
         }
+        schedulePersistWorkingState()
     }
 
     fun updateDebitInput(raw: String) {
@@ -446,39 +503,18 @@ class ValteViewModel(
                 debitError = if (parsed == null) "Enter a valid non-negative amount." else null
             )
         }
+        schedulePersistWorkingState()
     }
 
     fun saveAndGoToCalculation() {
         viewModelScope.launch {
-            val state = _uiState.value
             _uiState.update { it.copy(isBusy = true) }
-            val result = repository.saveDailyRecord(
-                branchName = state.branchName,
-                businessDate = state.workingDate,
-                previousEndingBalanceMinor = state.previousEndingBalanceMinor,
-                creditMinor = state.creditMinor,
-                debitMinor = state.debitMinor,
-                bundleCounts = state.bundleCounts,
-                pettyCounts = state.pettyCounts,
-                finalize = false,
-                actorName = state.user?.fullName ?: "Branch Officer",
-                actionLabel = "COUNTS_SAVED"
-            )
-            result.onSuccess { record ->
-                _uiState.update {
-                    it.copy(
-                        isBusy = false,
-                        currentRecordStatus = record.status,
-                        currentScreen = ValteScreen.DailyCalculation
-                    )
-                }
-            }.onFailure { err ->
-                _uiState.update {
-                    it.copy(
-                        isBusy = false,
-                        feedbackMessage = err.message ?: "Could not save draft."
-                    )
-                }
+            persistWorkingStateNow()
+            _uiState.update {
+                it.copy(
+                    isBusy = false,
+                    currentScreen = ValteScreen.DailyCalculation
+                )
             }
         }
     }
@@ -498,33 +534,12 @@ class ValteViewModel(
         }
         viewModelScope.launch {
             _uiState.update { it.copy(isBusy = true, creditMinor = crParsed, debitMinor = drParsed) }
-            val result = repository.saveDailyRecord(
-                branchName = state.branchName,
-                businessDate = state.workingDate,
-                previousEndingBalanceMinor = state.previousEndingBalanceMinor,
-                creditMinor = crParsed,
-                debitMinor = drParsed,
-                bundleCounts = state.bundleCounts,
-                pettyCounts = state.pettyCounts,
-                finalize = false,
-                actorName = state.user?.fullName ?: "Branch Officer",
-                actionLabel = "CALCULATION_UPDATED"
-            )
-            result.onSuccess { record ->
-                _uiState.update {
-                    it.copy(
-                        isBusy = false,
-                        currentRecordStatus = record.status,
-                        currentScreen = ValteScreen.Reconciliation
-                    )
-                }
-            }.onFailure { err ->
-                _uiState.update {
-                    it.copy(
-                        isBusy = false,
-                        feedbackMessage = err.message ?: "Could not save calculation."
-                    )
-                }
+            persistWorkingStateNow()
+            _uiState.update {
+                it.copy(
+                    isBusy = false,
+                    currentScreen = ValteScreen.Reconciliation
+                )
             }
         }
     }
@@ -533,33 +548,21 @@ class ValteViewModel(
         viewModelScope.launch {
             val state = _uiState.value
             _uiState.update { it.copy(isBusy = true) }
-            val result = repository.saveDailyRecord(
+            persistWorkingStateNow()
+            val saved = repository.saveDailyHistory(
                 branchName = state.branchName,
                 businessDate = state.workingDate,
-                previousEndingBalanceMinor = state.previousEndingBalanceMinor,
-                creditMinor = state.creditMinor,
-                debitMinor = state.debitMinor,
-                bundleCounts = state.bundleCounts,
-                pettyCounts = state.pettyCounts,
-                finalize = false,
-                actorName = state.user?.fullName ?: "Branch Officer",
-                actionLabel = "SAVED_DRAFT"
+                finalBalanceMinor = state.calculatedBalanceMinor
             )
-            result.onSuccess { record ->
-                _uiState.update {
-                    it.copy(
-                        isBusy = false,
-                        currentRecordStatus = record.status,
-                        feedbackMessage = "Draft saved for ${DateUtils.formatDisplayDate(record.businessDate)}."
-                    )
-                }
-            }.onFailure { err ->
-                _uiState.update {
-                    it.copy(
-                        isBusy = false,
-                        feedbackMessage = err.message ?: "Unable to save draft."
-                    )
-                }
+            _uiState.update {
+                it.copy(
+                    isBusy = false,
+                    currentRecordStatus = STATUS_FINALIZED,
+                    currentRecordFinalizedAt = saved.savedAt,
+                    feedbackMessage = "Saved ${EtbFormatter.format(saved.finalBalanceMinor)} to history for ${
+                        DateUtils.formatDisplayDate(saved.businessDate)
+                    }. Working counts kept."
+                )
             }
         }
     }
@@ -569,41 +572,41 @@ class ValteViewModel(
         if (!state.isBalanced) {
             _uiState.update {
                 it.copy(
-                    feedbackMessage = "Finalization requires a zero difference. Save as draft instead."
+                    feedbackMessage = "Finalization requires a zero difference. Save to history instead."
                 )
             }
             return
         }
         viewModelScope.launch {
             _uiState.update { it.copy(isBusy = true) }
-            val result = repository.saveDailyRecord(
+            persistWorkingStateNow()
+            val saved = repository.saveDailyHistory(
                 branchName = state.branchName,
                 businessDate = state.workingDate,
-                previousEndingBalanceMinor = state.previousEndingBalanceMinor,
-                creditMinor = state.creditMinor,
-                debitMinor = state.debitMinor,
-                bundleCounts = state.bundleCounts,
-                pettyCounts = state.pettyCounts,
-                finalize = true,
-                actorName = state.user?.fullName ?: "Branch Officer",
-                actionLabel = "FINALIZED"
+                finalBalanceMinor = state.calculatedBalanceMinor
             )
-            result.onSuccess { record ->
-                _uiState.update {
-                    it.copy(
-                        isBusy = false,
-                        currentRecordStatus = record.status,
-                        currentRecordFinalizedAt = record.finalizedAt,
-                        feedbackMessage = "Record finalized for ${DateUtils.formatDisplayDate(record.businessDate)}."
-                    )
-                }
-            }.onFailure { err ->
-                _uiState.update {
-                    it.copy(
-                        isBusy = false,
-                        feedbackMessage = err.message ?: "Could not finalize record."
-                    )
-                }
+            _uiState.update {
+                it.copy(
+                    isBusy = false,
+                    currentRecordStatus = STATUS_FINALIZED,
+                    currentRecordFinalizedAt = saved.savedAt,
+                    feedbackMessage = "Finalized ${DateUtils.formatDisplayDate(saved.businessDate)}. Working counts kept."
+                )
+            }
+        }
+    }
+
+    fun deleteHistoryEntry(businessDate: String) {
+        viewModelScope.launch {
+            val branch = _uiState.value.branchName
+            repository.deleteDailyHistory(branch, businessDate)
+            _uiState.update { state ->
+                val isCurrentDate = state.workingDate == businessDate
+                state.copy(
+                    currentRecordStatus = if (isCurrentDate) STATUS_DRAFT else state.currentRecordStatus,
+                    currentRecordFinalizedAt = if (isCurrentDate) null else state.currentRecordFinalizedAt,
+                    feedbackMessage = "Deleted history for ${DateUtils.formatDisplayDate(businessDate)}. Working counts unchanged."
+                )
             }
         }
     }
@@ -615,25 +618,47 @@ class ValteViewModel(
     fun openRecordForEditing(businessDate: String) {
         viewModelScope.launch {
             repository.setActiveWorkingDate(businessDate)
-            loadWorkingDate(_uiState.value.branchName, businessDate)
+            loadWorkingStateForDate(_uiState.value.branchName, businessDate)
             _uiState.update { it.copy(currentScreen = ValteScreen.CashCounting) }
         }
     }
 
+    /**
+     * Advances to the next Ethiopian calendar working date while ALWAYS retaining
+     * the employee's working cash-counting table as the starting point.
+     */
     fun startNextWorkingDay() {
         viewModelScope.launch {
-            val branch = _uiState.value.branchName
-            val latestFinalized = repository.getLatestFinalizedRecord(branch)
-            val baseDate = latestFinalized?.businessDate ?: _uiState.value.workingDate
-            val nextDate = DateUtils.nextCalendarDayIso(baseDate)
+            val state = _uiState.value
+            val branch = state.branchName
+            val nextDate = DateUtils.nextCalendarDayIso(state.workingDate)
+            val savedForCurrent = repository.getDailyHistory(branch, state.workingDate)
+            val nextPreviousBalance = savedForCurrent?.finalBalanceMinor ?: state.previousEndingBalanceMinor
+
             repository.setActiveWorkingDate(nextDate)
-            loadWorkingDate(branch, nextDate)
+            // Preserve bundleCounts, pettyCounts, creditMinor, and debitMinor intact.
+            val updatedWorking = WorkingStateSnapshot(
+                branchName = branch,
+                bundleCounts = state.bundleCounts.toMap(),
+                pettyCounts = state.pettyCounts.toMap(),
+                previousEndingBalanceMinor = nextPreviousBalance,
+                creditMinor = state.creditMinor,
+                debitMinor = state.debitMinor,
+                updatedAt = System.currentTimeMillis()
+            )
+            workingStateWriteMutex.withLock {
+                repository.saveWorkingState(updatedWorking)
+            }
+
+            val nextDateHistory = repository.getDailyHistory(branch, nextDate)
             _uiState.update {
                 it.copy(
+                    workingDate = nextDate,
+                    previousEndingBalanceMinor = nextPreviousBalance,
+                    currentRecordStatus = if (nextDateHistory != null) STATUS_FINALIZED else STATUS_DRAFT,
+                    currentRecordFinalizedAt = nextDateHistory?.savedAt,
                     currentScreen = ValteScreen.Home,
-                    feedbackMessage = "Started ${DateUtils.formatDisplayDate(nextDate)} with balance ${
-                        EtbFormatter.format(it.previousEndingBalanceMinor)
-                    }."
+                    feedbackMessage = "Moved to ${DateUtils.formatDisplayDate(nextDate)}. Previous quantities retained."
                 )
             }
         }

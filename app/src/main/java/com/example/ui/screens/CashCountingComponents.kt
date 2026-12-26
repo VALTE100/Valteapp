@@ -35,7 +35,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -379,6 +381,7 @@ internal fun CountingRowItem(
     focusRequester: FocusRequester,
     onNextOrDone: () -> Unit,
     onValueChange: (String) -> Unit,
+    onStepDelta: (Long) -> Unit,
     rowHeightDp: Int,
     inputTag: String,
     reducedMotion: Boolean,
@@ -458,26 +461,26 @@ internal fun CountingRowItem(
                 }
             }
             .height(rowHeightDp.dp)
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Left: Denomination
-        Column(modifier = Modifier.width(96.dp)) {
+        Column(modifier = Modifier.width(72.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
                     text = "ETB",
                     fontFamily = ValteSansFamily,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 11.sp,
+                    fontSize = 10.sp,
                     color = CountingTokens.TextSecondary,
-                    modifier = Modifier.padding(bottom = 2.dp, end = 4.dp)
+                    modifier = Modifier.padding(bottom = 2.dp, end = 2.dp)
                 )
                 Text(
                     text = denomNumber,
                     fontFamily = ValteSansFamily,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 21.sp,
-                    lineHeight = 24.sp,
+                    fontSize = if (denomNumber.length >= 4) 17.sp else 19.sp,
+                    lineHeight = 22.sp,
                     color = CountingTokens.TextPrimary,
                     style = TextStyle(fontFeatureSettings = "tnum"),
                     maxLines = 1
@@ -488,34 +491,62 @@ internal fun CountingRowItem(
                     text = subtitle,
                     fontFamily = ValteSansFamily,
                     fontWeight = FontWeight.Normal,
-                    fontSize = 12.sp,
+                    fontSize = 10.sp,
                     color = CountingTokens.TextSecondary,
                     maxLines = 1
                 )
             }
         }
 
-        // Centre: Keyboard-first pill numeric input (96dp wide x 52dp high inside 3dp focus ring)
-        Box(
-            modifier = Modifier
-                .weight(1f),
-            contentAlignment = Alignment.Center
+        // Centre: Accessible - / numeric input pill / + controls (48dp touch targets)
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
         ) {
-            Box(
+            IconButton(
+                onClick = { onStepDelta(-1L) },
+                enabled = count > 0L,
                 modifier = Modifier
-                    .border(width = 3.dp, color = focusRingColor, shape = RoundedCornerShape(19.dp))
-                    .padding(3.dp)
+                    .size(48.dp)
+                    .testTag("${inputTag}_minus")
             ) {
                 Box(
                     modifier = Modifier
-                        .width(96.dp)
-                        .height(50.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .size(30.dp)
+                        .clip(RoundedCornerShape(percent = 50))
+                        .background(if (count > 0L) CountingTokens.Purple50 else CountingTokens.SurfaceSoft)
+                        .border(
+                            width = 1.dp,
+                            color = if (count > 0L) CountingTokens.InputBorder else CountingTokens.Border,
+                            shape = RoundedCornerShape(percent = 50)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Remove,
+                        contentDescription = "Decrease ${denomination.label} $unitCaption",
+                        tint = if (count > 0L) CountingTokens.Purple600 else CountingTokens.Placeholder,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .border(width = 2.dp, color = focusRingColor, shape = RoundedCornerShape(16.dp))
+                    .padding(2.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(64.dp)
+                        .height(46.dp)
+                        .clip(RoundedCornerShape(14.dp))
                         .background(inputBg)
                         .border(
                             width = if (isFocused) 1.5.dp else 1.dp,
                             color = inputBorder,
-                            shape = RoundedCornerShape(16.dp)
+                            shape = RoundedCornerShape(14.dp)
                         ),
                     contentAlignment = Alignment.Center
                 ) {
@@ -538,7 +569,7 @@ internal fun CountingRowItem(
                                 },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 6.dp)
+                                    .padding(horizontal = 4.dp)
                                     .focusRequester(focusRequester)
                                     .semantics {
                                         contentDescription = "${denomination.label} $unitCaption"
@@ -550,7 +581,7 @@ internal fun CountingRowItem(
                                 textStyle = TextStyle(
                                     fontFamily = ValteSansFamily,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 18.sp,
+                                    fontSize = 17.sp,
                                     color = CountingTokens.TextPrimary,
                                     textAlign = TextAlign.Center,
                                     fontFeatureSettings = "tnum"
@@ -571,7 +602,7 @@ internal fun CountingRowItem(
                                                 text = "0",
                                                 fontFamily = ValteSansFamily,
                                                 fontWeight = FontWeight.Bold,
-                                                fontSize = 18.sp,
+                                                fontSize = 17.sp,
                                                 color = CountingTokens.Placeholder,
                                                 textAlign = TextAlign.Center,
                                                 style = TextStyle(fontFeatureSettings = "tnum")
@@ -586,11 +617,38 @@ internal fun CountingRowItem(
                             text = unitCaption,
                             fontFamily = ValteSansFamily,
                             fontWeight = FontWeight.Medium,
-                            fontSize = 10.sp,
+                            fontSize = 9.sp,
                             color = CountingTokens.TextSecondary.copy(alpha = 0.85f),
-                            lineHeight = 11.sp
+                            lineHeight = 10.sp
                         )
                     }
+                }
+            }
+
+            IconButton(
+                onClick = { onStepDelta(1L) },
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("${inputTag}_plus")
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(RoundedCornerShape(percent = 50))
+                        .background(CountingTokens.Purple50)
+                        .border(
+                            width = 1.dp,
+                            color = CountingTokens.InputBorder,
+                            shape = RoundedCornerShape(percent = 50)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = "Increase ${denomination.label} $unitCaption",
+                        tint = CountingTokens.Purple600,
+                        modifier = Modifier.size(16.dp)
+                    )
                 }
             }
         }
@@ -605,12 +663,12 @@ internal fun CountingRowItem(
             text = totalText,
             fontFamily = ValteSansFamily,
             fontWeight = FontWeight.Bold,
-            fontSize = if (totalText.length > 10) 13.5.sp else 15.sp,
+            fontSize = if (totalText.length > 10) 12.sp else 13.5.sp,
             color = if (rowTotalMinor == 0L) CountingTokens.Placeholder else CountingTokens.TextPrimary,
             textAlign = TextAlign.End,
             maxLines = 1,
             style = TextStyle(fontFeatureSettings = "tnum"),
-            modifier = Modifier.width(102.dp)
+            modifier = Modifier.width(86.dp)
         )
     }
 }

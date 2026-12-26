@@ -52,13 +52,17 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -321,6 +325,7 @@ fun DailyCalculationScreen(
     onBack: () -> Unit,
     onCreditChange: (String) -> Unit,
     onDebitChange: (String) -> Unit,
+    onUpdatePreviousBalance: (String) -> Unit,
     onContinue: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -344,14 +349,42 @@ fun DailyCalculationScreen(
     val keyboardController = LocalSoftwareKeyboardController.current
     val drFocusRequester = remember { FocusRequester() }
     val continueFocusRequester = remember { FocusRequester() }
+    var showEditPrevDialog by remember { mutableStateOf(false) }
+    var prevDialogText by remember { mutableStateOf("") }
 
-    // Both CR and DR ALWAYS start completely blank on screen entry.
-    var crField by remember { mutableStateOf(TextFieldValue("")) }
-    var drField by remember { mutableStateOf(TextFieldValue("")) }
+    // Restore persisted CR and DR inputs from working_state so navigation or restart never wipes them.
+    var crField by remember {
+        val formatted = CurrencyInputFormatter.formatInput(
+            CurrencyInputFormatter.toRawPlain(state.creditMinor),
+            CurrencyInputFormatter.toRawPlain(state.creditMinor).length
+        )
+        mutableStateOf(TextFieldValue(formatted.text, TextRange(formatted.text.length)))
+    }
+    var drField by remember {
+        val formatted = CurrencyInputFormatter.formatInput(
+            CurrencyInputFormatter.toRawPlain(state.debitMinor),
+            CurrencyInputFormatter.toRawPlain(state.debitMinor).length
+        )
+        mutableStateOf(TextFieldValue(formatted.text, TextRange(formatted.text.length)))
+    }
 
-    LaunchedEffect(Unit) {
-        onCreditChange("")
-        onDebitChange("")
+    LaunchedEffect(state.creditMinor) {
+        if (CurrencyInputFormatter.parseToMinor(crField.text) != state.creditMinor) {
+            val formatted = CurrencyInputFormatter.formatInput(
+                CurrencyInputFormatter.toRawPlain(state.creditMinor),
+                CurrencyInputFormatter.toRawPlain(state.creditMinor).length
+            )
+            crField = TextFieldValue(formatted.text, TextRange(formatted.text.length))
+        }
+    }
+    LaunchedEffect(state.debitMinor) {
+        if (CurrencyInputFormatter.parseToMinor(drField.text) != state.debitMinor) {
+            val formatted = CurrencyInputFormatter.formatInput(
+                CurrencyInputFormatter.toRawPlain(state.debitMinor),
+                CurrencyInputFormatter.toRawPlain(state.debitMinor).length
+            )
+            drField = TextFieldValue(formatted.text, TextRange(formatted.text.length))
+        }
     }
 
     val creditMinor = remember(crField.text) { CurrencyInputFormatter.parseToMinor(crField.text) }
@@ -464,24 +497,45 @@ fun DailyCalculationScreen(
                             .calcEntrance(1, reducedMotion)
                     ) {
                         Row(
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(
-                                text = stringResource(R.string.label_previous_ending_balance),
-                                fontFamily = ValteSansFamily,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 14.sp,
-                                color = CalcTokens.TextSecondary
-                            )
-                            Icon(
-                                imageVector = Icons.Outlined.Lock,
-                                contentDescription = "Read-only balance",
-                                tint = CalcTokens.TextSecondary,
-                                modifier = Modifier.size(14.dp)
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.label_previous_ending_balance),
+                                    fontFamily = ValteSansFamily,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 14.sp,
+                                    color = CalcTokens.TextSecondary
+                                )
+                                Icon(
+                                    imageVector = Icons.Outlined.Lock,
+                                    contentDescription = "Opening balance",
+                                    tint = CalcTokens.TextSecondary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    prevDialogText = CurrencyInputFormatter.toRawPlain(state.previousEndingBalanceMinor)
+                                    showEditPrevDialog = true
+                                },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("calc_edit_previous_balance_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Edit,
+                                    contentDescription = "Edit previous ending balance",
+                                    tint = CalcTokens.Purple600,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
-                        Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = EtbFormatter.format(state.previousEndingBalanceMinor),
                             fontFamily = ValteSansFamily,
@@ -637,6 +691,65 @@ fun DailyCalculationScreen(
                 }
             }
         }
+    }
+
+    if (showEditPrevDialog) {
+        AlertDialog(
+            onDismissRequest = { showEditPrevDialog = false },
+            containerColor = CalcTokens.Background,
+            title = {
+                Text(
+                    text = "Previous Ending Balance",
+                    fontFamily = ValteSansFamily,
+                    fontWeight = FontWeight.Bold,
+                    color = CalcTokens.TextPrimary
+                )
+            },
+            text = {
+                OutlinedTextField(
+                    value = prevDialogText,
+                    onValueChange = { incoming ->
+                        prevDialogText = incoming.filter { it.isDigit() || it == '.' }
+                    },
+                    label = { Text("Amount (ETB)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Decimal,
+                        imeAction = ImeAction.Done
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("calc_previous_balance_dialog_input")
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val minor = CurrencyInputFormatter.parseToMinor(prevDialogText)
+                        onUpdatePreviousBalance(CurrencyInputFormatter.toRawPlain(minor))
+                        showEditPrevDialog = false
+                    },
+                    modifier = Modifier.testTag("calc_previous_balance_dialog_save")
+                ) {
+                    Text(
+                        text = "Save",
+                        fontFamily = ValteSansFamily,
+                        fontWeight = FontWeight.Bold,
+                        color = CalcTokens.Purple600
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEditPrevDialog = false }) {
+                    Text(
+                        text = "Cancel",
+                        fontFamily = ValteSansFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        color = CalcTokens.TextSecondary
+                    )
+                }
+            }
+        )
     }
 }
 

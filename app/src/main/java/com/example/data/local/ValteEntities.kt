@@ -61,3 +61,36 @@ data class AuditTrailEntity(
     val differenceMinor: Long,
     val timestamp: Long
 )
+
+/**
+ * Persistent working table storing the employee's active cash-counting inputs.
+ * Completely independent from daily history so inputs survive restarts and date changes.
+ */
+@Entity(tableName = "working_state")
+data class WorkingStateEntity(
+    @PrimaryKey val branchName: String,
+    val bundleCountsCsv: String,
+    val pettyCountsCsv: String,
+    val previousEndingBalanceMinor: Long,
+    val creditMinor: Long,
+    val debitMinor: Long,
+    val updatedAt: Long
+)
+
+/**
+ * Daily history storing only working date, final calculated balance, and saved timestamp.
+ * Unique index on (branchName, businessDate) guarantees at most one history record per date.
+ */
+@Entity(
+    tableName = "daily_history",
+    indices = [
+        Index(value = ["branchName", "businessDate"], unique = true)
+    ]
+)
+data class DailyHistoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val branchName: String,
+    val businessDate: String,
+    val finalBalanceMinor: Long,
+    val savedAt: Long
+)

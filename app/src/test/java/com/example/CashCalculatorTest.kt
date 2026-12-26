@@ -71,4 +71,23 @@ class CashCalculatorTest {
         assertEquals(0L, EtbFormatter.parseToMinor(""))
         assertEquals(null, EtbFormatter.parseToMinor("-10"))
     }
+
+    @Test
+    fun ethiopiaTimezoneComputesWorkingDateCorrectly() {
+        val utc = java.util.TimeZone.getTimeZone("UTC")
+        // 2026-12-25 20:59:00 UTC == 2026-12-25 23:59:00 EAT (Africa/Addis_Ababa, UTC+3)
+        val beforeMidnightEat = java.util.Calendar.getInstance(utc).apply {
+            set(2026, java.util.Calendar.DECEMBER, 25, 20, 59, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        assertEquals("2026-12-25", com.example.domain.DateUtils.todayIso(beforeMidnightEat))
+
+        // 2026-12-25 21:01:00 UTC == 2026-12-26 00:01:00 EAT (next working day in Ethiopia)
+        val afterMidnightEat = java.util.Calendar.getInstance(utc).apply {
+            set(2026, java.util.Calendar.DECEMBER, 25, 21, 1, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        assertEquals("2026-12-26", com.example.domain.DateUtils.todayIso(afterMidnightEat))
+        assertEquals("2026-12-27", com.example.domain.DateUtils.nextCalendarDayIso("2026-12-26"))
+    }
 }

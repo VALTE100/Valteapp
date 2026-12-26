@@ -87,3 +87,70 @@ interface AuditTrailDao {
     @Insert
     suspend fun insertAudit(entry: AuditTrailEntity)
 }
+
+@Dao
+interface WorkingStateDao {
+    @Query("SELECT * FROM working_state WHERE branchName = :branchName LIMIT 1")
+    suspend fun getByBranch(branchName: String): WorkingStateEntity?
+
+    @Query("SELECT * FROM working_state WHERE branchName = :branchName LIMIT 1")
+    fun observeByBranch(branchName: String): Flow<WorkingStateEntity?>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(state: WorkingStateEntity)
+
+    @Query("SELECT COUNT(*) FROM working_state")
+    suspend fun count(): Int
+}
+
+@Dao
+interface DailyHistoryDao {
+    @Query(
+        "SELECT * FROM daily_history " +
+            "WHERE branchName = :branchName " +
+            "ORDER BY businessDate DESC"
+    )
+    fun observeByBranch(branchName: String): Flow<List<DailyHistoryEntity>>
+
+    @Query(
+        "SELECT * FROM daily_history " +
+            "WHERE branchName = :branchName AND businessDate = :businessDate " +
+            "LIMIT 1"
+    )
+    suspend fun getByBranchAndDate(
+        branchName: String,
+        businessDate: String
+    ): DailyHistoryEntity?
+
+    @Query(
+        "SELECT * FROM daily_history " +
+            "WHERE branchName = :branchName AND businessDate < :beforeDate " +
+            "ORDER BY businessDate DESC LIMIT 1"
+    )
+    suspend fun getLatestBefore(
+        branchName: String,
+        beforeDate: String
+    ): DailyHistoryEntity?
+
+    @Query(
+        "SELECT * FROM daily_history " +
+            "WHERE branchName = :branchName " +
+            "ORDER BY businessDate DESC LIMIT 1"
+    )
+    suspend fun getLatestByBranch(branchName: String): DailyHistoryEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(entry: DailyHistoryEntity): Long
+
+    @Update
+    suspend fun update(entry: DailyHistoryEntity)
+
+    @Query(
+        "DELETE FROM daily_history " +
+            "WHERE branchName = :branchName AND businessDate = :businessDate"
+    )
+    suspend fun deleteByBranchAndDate(branchName: String, businessDate: String)
+
+    @Query("SELECT COUNT(*) FROM daily_history")
+    suspend fun count(): Int
+}

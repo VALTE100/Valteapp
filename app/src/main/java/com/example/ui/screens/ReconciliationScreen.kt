@@ -215,7 +215,16 @@ fun ReconciliationScreen(
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(28.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Text(
+                        text = "Saving updates daily history only. Your working counts stay saved.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ValteSecondaryText,
+                        textAlign = TextAlign.Center
+                    )
+
+                    Spacer(modifier = Modifier.height(16.dp))
 
                     if (state.isCurrentDateFinalized) {
                         ValteGradientButton(
@@ -238,7 +247,7 @@ fun ReconciliationScreen(
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         ValteOutlinedButton(
-                            text = if (state.isBusy) "Saving..." else stringResource(R.string.action_save_draft),
+                            text = if (state.isBusy) "Saving..." else "Save to History",
                             onClick = onSaveDraft,
                             enabled = !state.isBusy,
                             testTag = "reconciliation_save_draft_button"

@@ -25,9 +25,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -94,6 +97,7 @@ fun CashCountingScreen(
     val slide16Px = with(LocalDensity.current) { 16.dp.toPx() }
 
     var currentStep by rememberSaveable { mutableStateOf(CashCountingStep.BUNDLE) }
+    var showClearConfirmDialog by remember { mutableStateOf(false) }
 
     val goToStep: (CashCountingStep) -> Unit = { target ->
         if (target != currentStep) {
@@ -148,7 +152,7 @@ fun CashCountingScreen(
                 stepIndex = currentStep.index,
                 onBack = handleBack,
                 onLoadSample = onLoadSample,
-                onClearCounts = onClearCounts
+                onClearCounts = { showClearConfirmDialog = true }
             )
 
             // Quiet branch + date + step helper strip
@@ -241,6 +245,10 @@ fun CashCountingScreen(
                                             }
                                         },
                                         onValueChange = { onUpdateBundleCount(denom.minorValue, it) },
+                                        onStepDelta = { delta ->
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onStepBundleCount(denom.minorValue, delta)
+                                        },
                                         rowHeightDp = 72,
                                         inputTag = "bundle_input_${denom.shortLabel}",
                                         reducedMotion = reducedMotion,
@@ -288,6 +296,10 @@ fun CashCountingScreen(
                                             pettyRequesters[idx + 1].requestFocus()
                                         },
                                         onValueChange = { onUpdatePettyCount(denom.minorValue, it) },
+                                        onStepDelta = { delta ->
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onStepPettyCount(denom.minorValue, delta)
+                                        },
                                         rowHeightDp = 64,
                                         inputTag = "petty_input_${denom.shortLabel}",
                                         reducedMotion = reducedMotion,
@@ -333,6 +345,10 @@ fun CashCountingScreen(
                                             }
                                         },
                                         onValueChange = { onUpdatePettyCount(denom.minorValue, it) },
+                                        onStepDelta = { delta ->
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onStepPettyCount(denom.minorValue, delta)
+                                        },
                                         rowHeightDp = 64,
                                         inputTag = "petty_input_${denom.shortLabel}",
                                         reducedMotion = reducedMotion,
@@ -383,6 +399,53 @@ fun CashCountingScreen(
                 }
             }
         }
+    }
+
+    if (showClearConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearConfirmDialog = false },
+            containerColor = Color.White,
+            title = {
+                Text(
+                    text = "Clear all counts?",
+                    fontFamily = ValteSansFamily,
+                    fontWeight = FontWeight.Bold,
+                    color = CountingTokens.TextPrimary
+                )
+            },
+            text = {
+                Text(
+                    text = "This resets all bundle and petty cash quantities in your working table to zero. Saved daily history will not be affected.",
+                    fontFamily = ValteSansFamily,
+                    color = CountingTokens.TextSecondary
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showClearConfirmDialog = false
+                        onClearCounts()
+                    }
+                ) {
+                    Text(
+                        text = "Clear",
+                        fontFamily = ValteSansFamily,
+                        fontWeight = FontWeight.Bold,
+                        color = CountingTokens.Red
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearConfirmDialog = false }) {
+                    Text(
+                        text = "Cancel",
+                        fontFamily = ValteSansFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        color = CountingTokens.Purple600
+                    )
+                }
+            }
+        )
     }
 }
 

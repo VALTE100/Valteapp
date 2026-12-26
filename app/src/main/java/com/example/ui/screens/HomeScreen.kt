@@ -40,6 +40,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -148,6 +149,7 @@ fun HomeScreen(
     onCountUpCompleted: () -> Unit,
     onStartCalculation: () -> Unit,
     onOpenHistory: () -> Unit,
+    onOpenSettings: () -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -184,7 +186,11 @@ fun HomeScreen(
             if (shouldAnimateCountUp) onCountUpCompleted()
         }
     }
-    val displayedMinor = (previousEndingBalanceMinor * countProgress.value).toLong()
+    val displayedMinor = if (countProgress.value >= 1f) {
+        previousEndingBalanceMinor
+    } else {
+        (previousEndingBalanceMinor * countProgress.value.toDouble()).toLong()
+    }
 
     // Very subtle 24s drifting top-left wave (5-8% opacity).
     val waveDrift = if (reducedMotion) {
@@ -358,6 +364,14 @@ fun HomeScreen(
                         tint = HomeTokens.Purple600,
                         onClick = onOpenHistory,
                         testTag = "home_history_button"
+                    )
+                    HomeBottomAction(
+                        label = "Settings",
+                        icon = Icons.Outlined.Settings,
+                        contentDescription = "Open settings",
+                        tint = HomeTokens.TextSecondary,
+                        onClick = onOpenSettings,
+                        testTag = "home_settings_button"
                     )
                     HomeBottomAction(
                         label = "Logout",

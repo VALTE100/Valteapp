@@ -184,10 +184,27 @@ object EtbFormatter {
 }
 
 object DateUtils {
+    const val ETHIOPIA_TIMEZONE_ID = "Africa/Addis_Ababa"
+
+    val ethiopiaTimeZone: java.util.TimeZone
+        get() = java.util.TimeZone.getTimeZone(ETHIOPIA_TIMEZONE_ID)
+
     private val monthNames = arrayOf(
         "Jan", "Feb", "Mar", "Apr", "May", "Jun",
         "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
     )
+
+    fun todayIso(
+        epochMillis: Long = System.currentTimeMillis(),
+        timeZone: java.util.TimeZone = ethiopiaTimeZone
+    ): String {
+        val cal = java.util.Calendar.getInstance(timeZone)
+        cal.timeInMillis = epochMillis
+        val y = cal.get(java.util.Calendar.YEAR)
+        val m = cal.get(java.util.Calendar.MONTH) + 1
+        val d = cal.get(java.util.Calendar.DAY_OF_MONTH)
+        return String.format(Locale.US, "%04d-%02d-%02d", y, m, d)
+    }
 
     fun formatDisplayDate(isoDate: String): String {
         val parts = isoDate.split("-")
@@ -204,8 +221,9 @@ object DateUtils {
         val year = parts[0].toIntOrNull() ?: return isoDate
         val month = parts[1].toIntOrNull() ?: return isoDate
         val day = parts[2].toIntOrNull() ?: return isoDate
-        val cal = java.util.Calendar.getInstance()
+        val cal = java.util.Calendar.getInstance(ethiopiaTimeZone)
         cal.set(year, month - 1, day, 12, 0, 0)
+        cal.set(java.util.Calendar.MILLISECOND, 0)
         cal.add(java.util.Calendar.DAY_OF_MONTH, 1)
         val ny = cal.get(java.util.Calendar.YEAR)
         val nm = cal.get(java.util.Calendar.MONTH) + 1
@@ -213,8 +231,12 @@ object DateUtils {
         return String.format(Locale.US, "%04d-%02d-%02d", ny, nm, nd)
     }
 
-    fun formatTimestamp(epochMillis: Long): String {
+    fun formatTimestamp(
+        epochMillis: Long,
+        timeZone: java.util.TimeZone = ethiopiaTimeZone
+    ): String {
         val sdf = java.text.SimpleDateFormat("MMM d, yyyy · HH:mm", Locale.US)
+        sdf.timeZone = timeZone
         return sdf.format(java.util.Date(epochMillis))
     }
 }
@@ -257,4 +279,30 @@ data class DemoUser(
     val username: String,
     val fullName: String,
     val branchName: String
+)
+
+/**
+ * Persistent cash-counting working table retained indefinitely across
+ * app restarts, phone reboots, and working date changes until deliberately cleared.
+ */
+data class WorkingStateSnapshot(
+    val branchName: String,
+    val bundleCounts: Map<Long, Long>,
+    val pettyCounts: Map<Long, Long>,
+    val previousEndingBalanceMinor: Long,
+    val creditMinor: Long,
+    val debitMinor: Long,
+    val updatedAt: Long
+)
+
+/**
+ * Minimal daily history record storing only working date, final calculated balance,
+ * and saved timestamp (one record per working date).
+ */
+data class DailyHistoryEntry(
+    val id: Long = 0L,
+    val branchName: String,
+    val businessDate: String,
+    val finalBalanceMinor: Long,
+    val savedAt: Long
 )
