@@ -156,7 +156,7 @@ class ValteViewModel(
             _uiState.update {
                 it.copy(
                     user = activeUser,
-                    branchName = storageBranchKey(branch),
+                    branchName = branch,
                     workingDate = workingDate,
                     isReady = true
                 )
@@ -331,7 +331,7 @@ class ValteViewModel(
                 inMemoryAuthSession = session
                 val user = session.user
                 session.firebaseUid?.let { uid ->
-                    runCatching { cloudSyncService?.sync(uid, user.branchName, repository) }
+                    runCatching { withTimeoutOrNull(5_000L) { cloudSyncService?.sync(uid, storageBranchKey(user.branchName), repository) } }
                 }
                 val workingDate = repository.getActiveWorkingDate()
                 observeHistory(user.branchName)
