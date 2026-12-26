@@ -576,6 +576,7 @@ class ValteViewModel(
                 businessDate = state.workingDate,
                 finalBalanceMinor = state.calculatedBalanceMinor
             )
+            syncCloudIfSignedIn()
             _uiState.update {
                 it.copy(
                     isBusy = false,
@@ -607,6 +608,7 @@ class ValteViewModel(
                 businessDate = state.workingDate,
                 finalBalanceMinor = state.calculatedBalanceMinor
             )
+            syncCloudIfSignedIn()
             _uiState.update {
                 it.copy(
                     isBusy = false,
