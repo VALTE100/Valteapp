@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,12 +17,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.EventNote
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -37,10 +40,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.domain.DailyHistoryEntry
 import com.example.domain.DateUtils
 import com.example.domain.EtbFormatter
@@ -49,11 +58,29 @@ import com.example.ui.components.ValteGradientButton
 import com.example.ui.components.ValteOutlinedButton
 import com.example.ui.theme.ValteDivider
 import com.example.ui.theme.ValteErrorRed
-import com.example.ui.theme.ValteLavenderBorder
+import com.example.ui.theme.ValteGradientEnd
 import com.example.ui.theme.ValteLavenderSurface
 import com.example.ui.theme.ValtePrimaryPurple
 import com.example.ui.theme.ValtePrimaryText
+import com.example.ui.theme.ValteSansFamily
+import com.example.ui.theme.ValteSecondaryPurple
 import com.example.ui.theme.ValteSecondaryText
+
+private val HistoryCanvas = Color(0xFFF7F5FC)
+private val HistoryCardBorder = Color(0xFFE6E1F4)
+
+private fun parseMonthDay(isoDate: String): Pair<String, String> {
+    val parts = isoDate.split("-")
+    if (parts.size != 3) return "DATE" to "--"
+    val monthNames = listOf(
+        "JAN", "FEB", "MAR", "APR", "MAY", "JUN",
+        "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"
+    )
+    val monthIdx = (parts[1].toIntOrNull() ?: 1) - 1
+    val month = monthNames.getOrElse(monthIdx) { "DAY" }
+    val day = parts[2].trimStart('0').ifEmpty { "0" }
+    return month to day
+}
 
 /**
  * Daily History list displaying strictly:
@@ -79,11 +106,12 @@ fun HistoryListScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.White)
+            .background(HistoryCanvas)
     ) {
         ValteCurvedHeader(
             title = "Daily History",
-            onBack = onBack
+            onBack = onBack,
+            bottomColor = HistoryCanvas
         )
 
         Column(
@@ -111,16 +139,52 @@ fun HistoryListScreen(
 
                 if (records.isEmpty()) {
                     item {
-                        Box(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 48.dp),
-                            contentAlignment = Alignment.Center
+                                .padding(vertical = 56.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
+                            Box(
+                                modifier = Modifier.size(96.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    val c = Offset(size.width / 2f, size.height / 2f)
+                                    drawCircle(
+                                        color = ValtePrimaryPurple.copy(alpha = 0.07f),
+                                        radius = size.minDimension * 0.48f,
+                                        center = c
+                                    )
+                                    drawCircle(
+                                        color = ValtePrimaryPurple.copy(alpha = 0.14f),
+                                        radius = size.minDimension * 0.48f,
+                                        center = c,
+                                        style = Stroke(width = 1.dp.toPx())
+                                    )
+                                }
+                                Surface(
+                                    modifier = Modifier.size(56.dp),
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = Color.White,
+                                    border = BorderStroke(1.dp, HistoryCardBorder)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.EventNote,
+                                            contentDescription = null,
+                                            tint = ValtePrimaryPurple,
+                                            modifier = Modifier.size(28.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(14.dp))
                             Text(
                                 text = "No daily history saved yet.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = ValteSecondaryText
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = ValtePrimaryText
                             )
                         }
                     }
@@ -168,21 +232,62 @@ private fun HistoryRecordRow(
     onClick: () -> Unit,
     onDeleteClick: () -> Unit
 ) {
+    val (monthLabel, dayLabel) = remember(record.businessDate) {
+        parseMonthDay(record.businessDate)
+    }
+    val shape = RoundedCornerShape(18.dp)
+
     Surface(
         modifier = Modifier
             .fillMaxWidth()
+            .shadow(
+                elevation = 8.dp,
+                shape = shape,
+                ambientColor = ValtePrimaryPurple.copy(alpha = 0.05f),
+                spotColor = ValtePrimaryPurple.copy(alpha = 0.08f)
+            )
+            .clip(shape)
             .testTag("history_row_${record.businessDate}")
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
+        shape = shape,
         color = Color.White,
-        border = BorderStroke(1.dp, ValteLavenderBorder)
+        border = BorderStroke(1.dp, HistoryCardBorder)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+                .padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // Crisp stacked calendar badge tile
+            Box(
+                modifier = Modifier
+                    .size(width = 48.dp, height = 52.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(ValteLavenderSurface),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = monthLabel,
+                        fontFamily = ValteSansFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                        letterSpacing = 0.6.sp,
+                        color = ValteSecondaryPurple
+                    )
+                    Text(
+                        text = dayLabel,
+                        fontFamily = ValteSansFamily,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 18.sp,
+                        color = ValtePrimaryPurple
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(14.dp))
+
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = DateUtils.formatDisplayDate(record.businessDate),
@@ -190,7 +295,7 @@ private fun HistoryRecordRow(
                     fontWeight = FontWeight.Bold,
                     color = ValtePrimaryText
                 )
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = EtbFormatter.format(record.finalBalanceMinor),
                     style = MaterialTheme.typography.titleMedium.copy(
@@ -237,11 +342,12 @@ fun HistoryDetailScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.White)
+            .background(HistoryCanvas)
     ) {
         ValteCurvedHeader(
             title = record?.let { DateUtils.formatDisplayDate(it.businessDate) } ?: "History Detail",
-            onBack = onBack
+            onBack = onBack,
+            bottomColor = HistoryCanvas
         )
 
         if (record == null) {
@@ -259,33 +365,57 @@ fun HistoryDetailScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Column(modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth()) {
+                val cardShape = RoundedCornerShape(22.dp)
                 Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    color = ValteLavenderSurface,
-                    border = BorderStroke(1.dp, ValteLavenderBorder)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .shadow(
+                            elevation = 14.dp,
+                            shape = cardShape,
+                            ambientColor = ValtePrimaryPurple.copy(alpha = 0.06f),
+                            spotColor = ValtePrimaryPurple.copy(alpha = 0.10f)
+                        ),
+                    shape = cardShape,
+                    color = Color.White,
+                    border = BorderStroke(1.dp, HistoryCardBorder)
                 ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        DetailRow(
-                            label = "Working Date",
-                            value = DateUtils.formatDisplayDate(record.businessDate),
-                            valueColor = ValtePrimaryText
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(3.5.dp)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(
+                                            ValtePrimaryPurple,
+                                            ValteSecondaryPurple,
+                                            ValteGradientEnd
+                                        )
+                                    )
+                                )
                         )
-                        HorizontalDivider(color = ValteDivider)
-                        DetailRow(
-                            label = "Final Calculated Balance",
-                            value = EtbFormatter.format(record.finalBalanceMinor),
-                            valueColor = ValtePrimaryPurple
-                        )
-                        HorizontalDivider(color = ValteDivider)
-                        DetailRow(
-                            label = "Saved Timestamp",
-                            value = DateUtils.formatTimestamp(record.savedAt),
-                            valueColor = ValteSecondaryText
-                        )
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            DetailRow(
+                                label = "Working Date",
+                                value = DateUtils.formatDisplayDate(record.businessDate),
+                                valueColor = ValtePrimaryText
+                            )
+                            HorizontalDivider(color = ValteDivider)
+                            DetailRow(
+                                label = "Final Calculated Balance",
+                                value = EtbFormatter.format(record.finalBalanceMinor),
+                                valueColor = ValtePrimaryPurple
+                            )
+                            HorizontalDivider(color = ValteDivider)
+                            DetailRow(
+                                label = "Saved Timestamp",
+                                value = DateUtils.formatTimestamp(record.savedAt),
+                                valueColor = ValteSecondaryText
+                            )
+                        }
                     }
                 }
 
