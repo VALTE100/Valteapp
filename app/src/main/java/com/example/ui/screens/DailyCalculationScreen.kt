@@ -134,9 +134,9 @@ private object CalcTokens {
     val Purple400 = Color(0xFFA855F7)
     val Purple50 = Color(0xFFF4F0FF)
 
-    val Background = Color(0xFFFFFFFF)
+    val Background = Color(0xFFF7F5FC)
     val SurfaceSoft = Color(0xFFFAF8FF)
-    val Border = Color(0xFFECE9F5)
+    val Border = Color(0xFFE6E1F4)
     val InputBorder = Color(0xFFE4DFF2)
 
     val TextPrimary = Color(0xFF1F2430)
