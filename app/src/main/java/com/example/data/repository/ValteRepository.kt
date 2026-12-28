@@ -46,6 +46,7 @@ interface ValteRepository {
     suspend fun ensureSeedData()
     suspend fun getActiveUser(): DemoUser?
     suspend fun loginDemo(username: String, password: String): Result<DemoUser>
+    suspend fun loginGoogleUser(email: String, fullName: String): Result<DemoUser>
     suspend fun registerDemo(
         fullName: String,
         username: String,
@@ -167,6 +168,30 @@ class LocalValteRepository(
         }
         setActiveUsername(entity.username)
         return Result.success(DemoUser(entity.username, entity.fullName, entity.branchName))
+    }
+
+    override suspend fun loginGoogleUser(email: String, fullName: String): Result<DemoUser> = runCatching {
+        val cleanEmail = email.trim().lowercase()
+        require(cleanEmail.contains("@")) { "Google did not return a valid email address." }
+        val existing = userDao.findByUsername(cleanEmail)
+        val user = if (existing != null) {
+            DemoUser(existing.username, existing.fullName, existing.branchName)
+        } else {
+            // A random local-only password prevents a Google account from becoming a password login.
+            val (salt, hash) = hashPassword(java.util.UUID.randomUUID().toString())
+            val entity = UserAccountEntity(
+                username = cleanEmail,
+                fullName = fullName.trim().ifBlank { cleanEmail.substringBefore("@") },
+                passwordSalt = salt,
+                passwordHash = hash,
+                branchName = DEFAULT_BRANCH_NAME,
+                createdAt = System.currentTimeMillis()
+            )
+            userDao.insertUser(entity)
+            DemoUser(entity.username, entity.fullName, entity.branchName)
+        }
+        setActiveUsername(user.username)
+        user
     }
 
     override suspend fun registerDemo(
