@@ -53,8 +53,8 @@ class DefaultAuthService(
     }
 
     override suspend fun signInWithGoogle(): Result<AuthSession> = try {
-        val appContext = context ?: return Result.failure(IllegalStateException("Google sign-in is not configured for this app."))
-        val manager = credentialManager ?: return Result.failure(IllegalStateException("Google sign-in is not configured for this app."))
+        val appContext = context ?: throw IllegalStateException("Google sign-in is not configured for this app.")
+        val manager = credentialManager ?: throw IllegalStateException("Google sign-in is not configured for this app.")
         val googleOption = GetGoogleIdOption.Builder()
             .setFilterByAuthorizedAccounts(false)
             .setServerClientId(appContext.getString(R.string.default_web_client_id))
