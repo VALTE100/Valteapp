@@ -161,8 +161,7 @@ private fun ValteAppRoot(factory: ValteViewModelFactory) {
                     onCountUpCompleted = { hasAnimatedHomeBalance = true },
                     onStartCalculation = viewModel::startCalculation,
                     onOpenHistory = { viewModel.navigateTo(ValteScreen.History) },
-                    onOpenSettings = { viewModel.navigateTo(ValteScreen.Settings) },
-                    onSignOut = viewModel::signOut
+                    onOpenSettings = { viewModel.navigateTo(ValteScreen.Settings) }
                 )
 
                 ValteScreen.CashCounting -> CashCountingScreen(
@@ -174,7 +173,8 @@ private fun ValteAppRoot(factory: ValteViewModelFactory) {
                     onStepPettyCount = viewModel::stepPettyCount,
                     onClearCounts = viewModel::clearCounts,
                     onLoadSample = viewModel::loadSampleTestData,
-                    onSaveAndContinue = viewModel::saveAndGoToCalculation
+                    onSaveAndContinue = viewModel::saveAndGoToCalculation,
+                    onFeedback = viewModel::showFeedback
                 )
 
                 ValteScreen.DailyCalculation -> DailyCalculationScreen(
@@ -183,7 +183,8 @@ private fun ValteAppRoot(factory: ValteViewModelFactory) {
                     onCreditChange = viewModel::updateCreditInput,
                     onDebitChange = viewModel::updateDebitInput,
                     onUpdatePreviousBalance = viewModel::updatePreviousEndingBalance,
-                    onContinue = viewModel::proceedToReconciliation
+                    onContinue = viewModel::proceedToReconciliation,
+                    onFeedback = viewModel::showFeedback
                 )
 
                 ValteScreen.Reconciliation -> ReconciliationScreen(
@@ -193,7 +194,8 @@ private fun ValteAppRoot(factory: ValteViewModelFactory) {
                     onFinalize = viewModel::finalizeCurrentRecord,
                     onFinish = viewModel::finishToHome,
                     onStartNextDay = viewModel::startNextWorkingDay,
-                    onOpenHistory = { viewModel.navigateTo(ValteScreen.History) }
+                    onOpenHistory = { viewModel.navigateTo(ValteScreen.History) },
+                    onFeedback = viewModel::showFeedback
                 )
 
                 ValteScreen.History -> HistoryListScreen(
@@ -217,7 +219,8 @@ private fun ValteAppRoot(factory: ValteViewModelFactory) {
 
                 ValteScreen.Settings -> SettingsScreen(
                     onBack = viewModel::navigateBack,
-                    onOpenDeveloperSupport = { viewModel.navigateTo(ValteScreen.DeveloperSupport) }
+                    onOpenDeveloperSupport = { viewModel.navigateTo(ValteScreen.DeveloperSupport) },
+                    onSignOut = viewModel::signOut
                 )
 
                 ValteScreen.DeveloperSupport -> DeveloperSupportScreen(

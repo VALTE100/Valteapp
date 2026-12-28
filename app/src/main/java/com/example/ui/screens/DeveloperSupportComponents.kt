@@ -61,17 +61,17 @@ import com.example.ui.theme.ValteSansFamily
 import kotlinx.coroutines.delay
 
 internal object DevSupportTokens {
-    val Purple700 = Color(0xFF4F25C8)
-    val Purple600 = Color(0xFF6A35E0)
-    val Purple500 = Color(0xFF7C3AED)
-    val Purple400 = Color(0xFFA855F7)
-    val Purple50 = Color(0xFFF4F0FF)
+    val Purple700 = Color(0xFF5B21B6)
+    val Purple600 = Color(0xFF6D28D9)
+    val Purple500 = Color(0xFF6D28D9)
+    val Purple400 = Color(0xFF8B5CF6)
+    val Purple50 = Color(0xFFF3EEFD)
 
-    val Canvas = Color(0xFFF7F5FC)
+    val Canvas = Color(0xFFF7F7FA)
     val SurfaceCard = Color(0xFFFFFFFF)
-    val Border = Color(0xFFE6E1F4)
-    val TextPrimary = Color(0xFF1F2430)
-    val TextSecondary = Color(0xFF5B6475)
+    val Border = Color(0xFFE8E8EF)
+    val TextPrimary = Color(0xFF161822)
+    val TextSecondary = Color(0xFF5F6475)
 
     val EntranceEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 }

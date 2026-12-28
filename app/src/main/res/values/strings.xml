@@ -46,4 +46,7 @@
     <string name="status_unbalanced">UNBALANCED</string>
     <string name="status_finalized">FINALIZED</string>
     <string name="status_draft">DRAFT</string>
+    <string name="home_opening_balance_label">Opening balance</string>
+    <string name="home_carried_caption">Carried from previous ending balance</string>
+    <string name="home_view_history">View history</string>
 </resources>

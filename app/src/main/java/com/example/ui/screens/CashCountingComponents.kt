@@ -1,24 +1,14 @@
 package com.example.ui.screens
 
-import android.provider.Settings
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -36,15 +26,13 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -57,15 +45,11 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -84,44 +68,23 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.domain.CashDenomination
 import com.example.domain.EtbFormatter
+import com.example.ui.components.SmoothEtbText
 import com.example.ui.theme.ValteSansFamily
-import kotlinx.coroutines.delay
 
 internal object CountingTokens {
-    val Purple700 = Color(0xFF4F25C8)
-    val Purple600 = Color(0xFF6A35E0)
-    val Purple500 = Color(0xFF7C3AED)
-    val Purple400 = Color(0xFFA855F7)
-    val Purple50 = Color(0xFFF4F0FF)
-    val Purple100 = Color(0xFFEAE2FF)
-
-    val Canvas = Color(0xFFF7F5FC)
+    val Primary = Color(0xFF6D28D9)
     val Background = Color(0xFFFFFFFF)
-    val RowAlt = Color(0xFFFCFBFF)
-    val TableHeaderBg = Color(0xFFF1EDFA)
-    val GroupHeaderBg = Color(0xFFF5F2FC)
-    val FieldEmptyBg = Color(0xFFFAF9FD)
-
-    val Border = Color(0xFFECE8F6)
-    val TableBorder = Color(0xFFE2DCF2)
-    val InputBorder = Color(0xFFDED7EE)
-
-    val TextPrimary = Color(0xFF1F2430)
-    val TextSecondary = Color(0xFF5B6475)
-    val ZeroAmount = Color(0xFF6B7385)
-    val Placeholder = Color(0xFF9AA3B5)
-
-    val Green = Color(0xFF18B89A)
-    val GreenTint = Color(0xFFE8F8F3)
-    val Red = Color(0xFFE65B62)
-
-    val StateEasing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
-    val EntranceEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+    val SurfaceMuted = Color(0xFFF7F7FA)
+    val Divider = Color(0xFFE5E7EB)
+    val InputBorder = Color(0xFFD1D5DB)
+    val TextPrimary = Color(0xFF111111)
+    val TextSecondary = Color(0xFF5F6475)
+    val Danger = Color(0xFFD93843)
 }
 
 internal fun sanitizeCountingDigits(raw: String, maxDigits: Int): String =
@@ -129,123 +92,55 @@ internal fun sanitizeCountingDigits(raw: String, maxDigits: Int): String =
         .trimStart('0')
         .take(maxDigits)
 
-@Composable
-internal fun rememberCountingReducedMotion(): Boolean {
-    val context = LocalContext.current
-    return remember(context) {
-        try {
-            Settings.Global.getFloat(
-                context.contentResolver,
-                Settings.Global.ANIMATOR_DURATION_SCALE,
-                1f
-            ) == 0f
-        } catch (_: Exception) {
-            false
-        }
-    }
-}
-
-@Composable
-internal fun rememberAnimatedMinorValue(
-    targetMinor: Long,
-    reducedMotion: Boolean,
-    durationMillis: Int = 250
-): Long {
-    if (reducedMotion) return targetMinor
-    var fromMinor by remember { mutableStateOf(targetMinor) }
-    var activeTarget by remember { mutableStateOf(targetMinor) }
-    val progress = remember { Animatable(1f) }
-    LaunchedEffect(targetMinor) {
-        if (targetMinor != activeTarget) {
-            fromMinor = (fromMinor + ((activeTarget - fromMinor) * progress.value.toDouble())).toLong()
-            activeTarget = targetMinor
-            progress.snapTo(0f)
-            progress.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = durationMillis, easing = CountingTokens.StateEasing)
-            )
-        }
-    }
-    return if (progress.value >= 1f) {
-        targetMinor
-    } else {
-        (fromMinor + ((targetMinor - fromMinor) * progress.value.toDouble())).toLong()
-    }
-}
-
 /**
- * Staggered fade-in (opacity only, 25 ms stagger) respecting reduced motion.
+ * Shared narrow column widths so headers and rows align pixel-for-pixel
+ * and leave generous room for right-aligned amounts like 10,400,000.00.
  */
 @Composable
-internal fun Modifier.countingRowEntrance(
-    index: Int,
-    stepKey: Int,
-    reducedMotion: Boolean
-): Modifier {
-    if (reducedMotion) return this
-    val progress = remember(stepKey) { Animatable(0f) }
-    LaunchedEffect(stepKey) {
-        delay((index * 25L).coerceAtMost(250L))
-        progress.animateTo(
-            targetValue = 1f,
-            animationSpec = tween(durationMillis = 220, easing = CountingTokens.EntranceEasing)
-        )
+private fun rememberColumnWidths(): Pair<Dp, Dp> {
+    val fontScale = LocalDensity.current.fontScale
+    val noteWidth = when {
+        fontScale > 1.35f -> 96.dp
+        fontScale > 1.15f -> 86.dp
+        else -> 76.dp
     }
-    return this.graphicsLayer {
-        alpha = progress.value
+    val inputWidth = when {
+        fontScale > 1.35f -> 102.dp
+        fontScale > 1.15f -> 96.dp
+        else -> 92.dp
     }
+    return noteWidth to inputWidth
 }
 
 /**
- * Compact M3 small top app bar (56dp content + status bar) with flat purple gradient,
- * two-line title + step subtitle, overflow menu, and a 3dp animated bottom progress line.
+ * Compact flat solid purple (#6D28D9) app bar with back arrow, title,
+ * step subtitle, overflow menu, and a slim 2dp bottom progress bar.
  */
 @Composable
 internal fun CountingAppBar(
     title: String,
-    stepIndex: Int, // 0 = Bundle (50%), 1 = Petty (100%)
-    reducedMotion: Boolean,
+    stepIndex: Int,
     onBack: () -> Unit,
+    onOpenPreview: () -> Unit,
     onLoadSample: () -> Unit,
     onClearCounts: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     var menuExpanded by remember { mutableStateOf(false) }
-
-    val targetProgress = if (stepIndex == 0) 0.5f else 1f
-    val progressAnim = remember { Animatable(if (reducedMotion) targetProgress else 0f) }
-    LaunchedEffect(targetProgress, reducedMotion) {
-        if (reducedMotion) {
-            progressAnim.snapTo(targetProgress)
-        } else {
-            progressAnim.animateTo(
-                targetValue = targetProgress,
-                animationSpec = tween(durationMillis = 300, easing = CountingTokens.EntranceEasing)
-            )
-        }
-    }
+    val progress = if (stepIndex == 0) 0.5f else 1f
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(
-                brush = Brush.horizontalGradient(
-                    colors = listOf(
-                        CountingTokens.Purple700,
-                        CountingTokens.Purple600,
-                        CountingTokens.Purple500,
-                        CountingTokens.Purple400
-                    )
-                )
-            )
+            .background(CountingTokens.Primary)
             .padding(top = statusTop)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 53.dp) // 53dp + 3dp bottom progress bar = 56dp total app bar height
-                .padding(horizontal = 4.dp, vertical = 2.dp),
+                .heightIn(min = 54.dp)
+                .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(
@@ -269,8 +164,8 @@ internal fun CountingAppBar(
                     text = title,
                     fontFamily = ValteSansFamily,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 20.sp,
-                    lineHeight = 24.sp,
+                    fontSize = 18.sp,
+                    lineHeight = 22.sp,
                     color = Color.White,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -281,8 +176,19 @@ internal fun CountingAppBar(
                     fontWeight = FontWeight.Medium,
                     fontSize = 12.sp,
                     lineHeight = 15.sp,
-                    color = Color.White.copy(alpha = 0.88f),
+                    color = Color.White.copy(alpha = 0.85f),
                     maxLines = 1
+                )
+            }
+
+            IconButton(
+                onClick = onOpenPreview,
+                modifier = Modifier.testTag("counting_preview_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.ReceiptLong,
+                    contentDescription = "Cash book preview",
+                    tint = Color.White
                 )
             }
 
@@ -300,9 +206,23 @@ internal fun CountingAppBar(
                 DropdownMenu(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false },
-                    containerColor = Color.White,
-                    shape = RoundedCornerShape(14.dp)
+                    containerColor = CountingTokens.Background,
+                    shape = RoundedCornerShape(10.dp)
                 ) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = "Cash book preview",
+                                fontFamily = ValteSansFamily,
+                                fontWeight = FontWeight.Medium,
+                                color = CountingTokens.TextPrimary
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onOpenPreview()
+                        }
+                    )
                     DropdownMenuItem(
                         text = {
                             Text(
@@ -323,7 +243,7 @@ internal fun CountingAppBar(
                                 text = "Clear all counts",
                                 fontFamily = ValteSansFamily,
                                 fontWeight = FontWeight.Medium,
-                                color = CountingTokens.Red
+                                color = CountingTokens.Danger
                             )
                         },
                         onClick = {
@@ -335,16 +255,15 @@ internal fun CountingAppBar(
             }
         }
 
-        // 3dp linear progress line at the bottom edge of the app bar (0 -> 50% -> 100%)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(3.dp)
-                .background(Color.White.copy(alpha = 0.24f))
+                .height(2.dp)
+                .background(Color.White.copy(alpha = 0.25f))
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(progressAnim.value.coerceIn(0f, 1f))
+                    .fillMaxWidth(progress)
                     .fillMaxHeight()
                     .background(Color.White)
             )
@@ -353,182 +272,116 @@ internal fun CountingAppBar(
 }
 
 /**
- * Refined scrolling context bar with branch/date, helper note, and live "X / Y counted" status pill.
+ * Slim single info strip below the header ("Main Branch · Dec 27, 2026"
+ * plus " · 1 bundle = 1,000 notes" on Bundle Cash).
  */
 @Composable
-internal fun CountingContextBlock(
-    branchName: String,
-    formattedDate: String,
-    helperText: String,
-    filledCount: Int,
-    totalRows: Int,
+internal fun CountingInfoLine(
+    text: String,
     modifier: Modifier = Modifier
 ) {
-    val allFilled = filledCount == totalRows && totalRows > 0
-    val hasAny = filledCount > 0
-    val chipBg by animateColorAsState(
-        targetValue = when {
-            allFilled -> CountingTokens.GreenTint
-            hasAny -> CountingTokens.Purple50
-            else -> CountingTokens.Background
-        },
-        animationSpec = tween(180),
-        label = "counted_chip_bg"
-    )
-    val chipText by animateColorAsState(
-        targetValue = when {
-            allFilled -> CountingTokens.Green
-            hasAny -> CountingTokens.Purple600
-            else -> CountingTokens.TextSecondary
-        },
-        animationSpec = tween(180),
-        label = "counted_chip_text"
-    )
-    val chipBorder by animateColorAsState(
-        targetValue = when {
-            allFilled -> CountingTokens.Green.copy(alpha = 0.30f)
-            hasAny -> CountingTokens.Purple500.copy(alpha = 0.22f)
-            else -> CountingTokens.TableBorder
-        },
-        animationSpec = tween(180),
-        label = "counted_chip_border"
-    )
-
-    Row(
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+            .background(CountingTokens.SurfaceMuted)
     ) {
-        Column(
+        Text(
+            text = text,
+            fontFamily = ValteSansFamily,
+            fontWeight = FontWeight.Medium,
+            fontSize = 12.5.sp,
+            lineHeight = 16.sp,
+            color = CountingTokens.TextSecondary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier
-                .weight(1f)
-                .padding(end = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(
-                text = "$branchName · $formattedDate",
-                fontFamily = ValteSansFamily,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 14.sp,
-                lineHeight = 19.sp,
-                color = CountingTokens.TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = helperText,
-                fontFamily = ValteSansFamily,
-                fontWeight = FontWeight.Normal,
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
-                color = CountingTokens.TextSecondary,
-                maxLines = 2
-            )
-        }
-
-        Surface(
-            shape = RoundedCornerShape(percent = 50),
-            color = chipBg,
-            border = BorderStroke(1.dp, chipBorder)
-        ) {
-            Text(
-                text = "$filledCount / $totalRows",
-                fontFamily = ValteSansFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 12.sp,
-                color = chipText,
-                style = TextStyle(fontFeatureSettings = "tnum"),
-                maxLines = 1,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-            )
-        }
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+        )
+        HorizontalDivider(color = CountingTokens.Divider, thickness = 1.dp)
     }
 }
 
 /**
- * Crisp banking-ledger column header band (34dp min, scrolls with list).
+ * Flat compact table column headers: Note | Bundles (or Qty) | Amount (ETB).
  */
 @Composable
 internal fun CountingColumnHeaderRow(
     quantityLabel: String,
     modifier: Modifier = Modifier
 ) {
+    val (noteWidth, inputWidth) = rememberColumnWidths()
+
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(CountingTokens.TableHeaderBg)
+            .background(CountingTokens.Background)
     ) {
-        HorizontalDivider(color = CountingTokens.TableBorder, thickness = 1.dp)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 32.dp)
+                .heightIn(min = 34.dp)
                 .padding(horizontal = 16.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                text = "DENOMINATION",
+                text = "Note",
                 fontFamily = ValteSansFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
-                letterSpacing = 0.55.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 12.sp,
                 color = CountingTokens.TextSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.width(noteWidth)
             )
             Text(
-                text = quantityLabel.uppercase(),
+                text = quantityLabel,
                 fontFamily = ValteSansFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
-                letterSpacing = 0.55.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 12.sp,
                 color = CountingTokens.TextSecondary,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
-                modifier = Modifier.width(104.dp)
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.width(inputWidth)
             )
             Text(
-                text = "AMOUNT",
+                text = "Amount (ETB)",
                 fontFamily = ValteSansFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
-                letterSpacing = 0.55.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 12.sp,
                 color = CountingTokens.TextSecondary,
                 textAlign = TextAlign.End,
                 maxLines = 1,
-                modifier = Modifier.width(96.dp)
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
         }
-        HorizontalDivider(color = CountingTokens.TableBorder, thickness = 1.dp)
+        HorizontalDivider(color = CountingTokens.Divider, thickness = 1.dp)
     }
 }
 
 /**
- * Inline (non-sticky) 28dp ledger group header for Petty Cash ("BIRR" / "SANTIM")
- * with a clean live group subtotal on the right.
+ * Flat inline group header for Petty Cash ("BIRR" / "SANTIM") with live subtotal.
  */
 @Composable
 internal fun PettyGroupInlineHeader(
     title: String,
     subtotalMinor: Long,
-    reducedMotion: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val animatedSubtotal = rememberAnimatedMinorValue(subtotalMinor, reducedMotion, 250)
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(CountingTokens.GroupHeaderBg)
+            .background(CountingTokens.SurfaceMuted)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 28.dp)
-                .padding(horizontal = 16.dp, vertical = 4.dp),
+                .heightIn(min = 30.dp)
+                .padding(horizontal = 16.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -537,55 +390,51 @@ internal fun PettyGroupInlineHeader(
                 fontFamily = ValteSansFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = 11.5.sp,
-                letterSpacing = 0.8.sp,
-                color = CountingTokens.Purple700,
+                letterSpacing = 0.7.sp,
+                color = CountingTokens.TextSecondary,
                 maxLines = 1
             )
-            Text(
-                text = EtbFormatter.format(animatedSubtotal),
-                fontFamily = ValteSansFamily,
+            SmoothEtbText(
+                minorUnits = subtotalMinor,
+                fontSize = 12.5.sp,
+                currencyColor = CountingTokens.TextSecondary,
+                amountColor = CountingTokens.TextPrimary,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 11.5.sp,
-                color = if (subtotalMinor > 0L) CountingTokens.Purple600 else CountingTokens.TextSecondary,
-                style = TextStyle(fontFeatureSettings = "tnum"),
-                maxLines = 1
+                durationMillis = 200
             )
         }
-        HorizontalDivider(color = CountingTokens.TableBorder, thickness = 1.dp)
+        HorizontalDivider(color = CountingTokens.Divider, thickness = 1.dp)
     }
 }
 
 /**
- * High-craft banking ledger cash denomination row.
- * Alternating subtle striping, micro ETB pill, tactile recessed/purple-tinted numeric input,
- * crisp tabular right-aligned amounts, and 3.5dp active focus rail.
+ * Clean flat 56dp cash counting row used identically on Bundle Cash and Petty Cash.
+ * - Inline near-black label: ETB200 (12sp ETB + 18sp number), no badge, no subtitle.
+ * - Flat 48dp input with 8dp corners; completely blank when empty (no "0" or placeholder).
+ * - Right-aligned near-black tabular amount that never wraps.
  */
 @Composable
 internal fun CountingRowItem(
     denomination: CashDenomination,
-    subtitle: String?,
     count: Long,
     rowTotalMinor: Long,
-    unitLabel: String, // "bundles" or "quantity"
+    unitLabel: String,
     maxDigits: Int,
     isLastRow: Boolean,
-    isAlternateRow: Boolean,
     focusRequester: FocusRequester,
     onFocused: () -> Unit,
     onNextOrDone: () -> Unit,
     onValueChange: (String) -> Unit,
-    rowMinHeightDp: Int,
     inputTag: String,
-    reducedMotion: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val (noteWidth, inputWidth) = rememberColumnWidths()
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
 
     val countText = if (count == 0L) "" else count.toString()
     var tfv by remember { mutableStateOf(TextFieldValue(countText, TextRange(countText.length))) }
 
-    // Keep TextFieldValue synced when external state changes (e.g. Clear / Load sample).
     LaunchedEffect(countText) {
         if (tfv.text != countText) {
             tfv = TextFieldValue(
@@ -595,8 +444,6 @@ internal fun CountingRowItem(
         }
     }
 
-    // Select all on focus (wait one frame so tap cursor placement doesn't clear selection),
-    // and ask parent list to smoothly scroll this row to the 2nd visible position.
     LaunchedEffect(isFocused) {
         if (isFocused) {
             withFrameNanos { }
@@ -605,482 +452,287 @@ internal fun CountingRowItem(
         }
     }
 
-    val isFilled = count > 0L
-    val animatedRowTotal = rememberAnimatedMinorValue(rowTotalMinor, reducedMotion, 250)
-    val animDuration = if (reducedMotion) 0 else 150
-
-    val baseRowColor = if (isAlternateRow) CountingTokens.RowAlt else CountingTokens.Background
-    val rowBg by animateColorAsState(
-        targetValue = if (isFocused) CountingTokens.Purple50 else baseRowColor,
-        animationSpec = tween(animDuration, easing = CountingTokens.StateEasing),
-        label = "row_bg"
-    )
-    val accentBarColor by animateColorAsState(
-        targetValue = if (isFocused) CountingTokens.Purple500 else Color.Transparent,
-        animationSpec = tween(animDuration, easing = CountingTokens.StateEasing),
-        label = "row_accent_bar"
-    )
-    val fieldBg by animateColorAsState(
-        targetValue = when {
-            isFocused -> CountingTokens.Background
-            isFilled -> CountingTokens.Purple50
-            else -> CountingTokens.FieldEmptyBg
-        },
-        animationSpec = tween(animDuration, easing = CountingTokens.StateEasing),
-        label = "field_bg"
-    )
-    val fieldBorderColor by animateColorAsState(
-        targetValue = when {
-            isFocused -> CountingTokens.Purple500
-            isFilled -> CountingTokens.Purple500.copy(alpha = 0.48f)
-            else -> CountingTokens.InputBorder
-        },
-        animationSpec = tween(animDuration, easing = CountingTokens.StateEasing),
-        label = "field_border"
-    )
-    val focusRingColor by animateColorAsState(
-        targetValue = if (isFocused) CountingTokens.Purple500.copy(alpha = 0.22f) else Color.Transparent,
-        animationSpec = tween(animDuration, easing = CountingTokens.StateEasing),
-        label = "focus_ring"
-    )
-
     val denomNumber = denomination.label.removePrefix("ETB ").trim()
     val fontScale = LocalDensity.current.fontScale
-    val rowTotalText = if (rowTotalMinor == 0L) {
-        "0.00"
-    } else {
-        EtbFormatter.format(animatedRowTotal, includeCurrency = false)
-    }
+    val rowTotalText = EtbFormatter.format(rowTotalMinor, includeCurrency = false)
+
     val amountFontSize = when {
-        rowTotalText.length >= 13 -> 11.5.sp
-        rowTotalText.length >= 11 -> 13.sp
-        rowTotalText.length >= 9 && fontScale > 1.15f -> 13.5.sp
-        rowTotalText.length >= 10 -> 14.5.sp
-        else -> 16.sp
+        rowTotalText.length >= 15 -> 12.sp
+        rowTotalText.length >= 13 && fontScale > 1.15f -> 12.5.sp
+        rowTotalText.length >= 13 -> 14.5.sp
+        rowTotalText.length >= 11 && fontScale > 1.2f -> 13.5.sp
+        else -> 15.5.sp
     }
 
-    Box(
+    Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(IntrinsicSize.Min)
-            .heightIn(min = rowMinHeightDp.dp)
-            .background(rowBg)
+            .heightIn(min = 56.dp)
+            .background(CountingTokens.Background)
             .clickable(
                 role = Role.Button,
                 interactionSource = remember { MutableInteractionSource() },
-                indication = ripple(color = CountingTokens.Purple500.copy(alpha = 0.14f))
+                indication = ripple(color = CountingTokens.Primary.copy(alpha = 0.08f))
             ) {
                 focusRequester.requestFocus()
             }
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // 3.5dp purple left-edge indicator rail when focused
-        Box(
-            modifier = Modifier
-                .width(3.5.dp)
-                .fillMaxHeight()
-                .align(Alignment.CenterStart)
-                .background(accentBarColor)
+        // Left: narrow inline denomination label (e.g. ETB200)
+        Text(
+            text = buildAnnotatedString {
+                withStyle(
+                    SpanStyle(
+                        fontFamily = ValteSansFamily,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 12.sp,
+                        color = CountingTokens.TextPrimary
+                    )
+                ) {
+                    append("ETB")
+                }
+                withStyle(
+                    SpanStyle(
+                        fontFamily = ValteSansFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 18.sp,
+                        color = CountingTokens.TextPrimary,
+                        fontFeatureSettings = "tnum"
+                    )
+                ) {
+                    append(denomNumber)
+                }
+            },
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.width(noteWidth)
         )
 
-        Row(
+        // Center: flat 48dp quantity box, 8dp corners, blank when empty
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = rowMinHeightDp.dp)
-                .padding(horizontal = 16.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                .width(inputWidth)
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(CountingTokens.Background)
+                .border(
+                    width = if (isFocused) 2.dp else 1.dp,
+                    color = if (isFocused) CountingTokens.Primary else CountingTokens.InputBorder,
+                    shape = RoundedCornerShape(8.dp)
+                )
+                .padding(horizontal = 6.dp),
+            contentAlignment = Alignment.Center
         ) {
-            // Left (flex): crisp ETB micro pill + bold tabular denomination (+ bundle helper)
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.Center
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(if (isFilled || isFocused) CountingTokens.Purple100 else CountingTokens.Purple50)
-                            .padding(horizontal = 5.dp, vertical = 2.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "ETB",
-                            fontFamily = ValteSansFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 10.sp,
-                            letterSpacing = 0.3.sp,
-                            color = CountingTokens.Purple600,
-                            maxLines = 1
-                        )
+            BasicTextField(
+                value = tfv,
+                onValueChange = { incoming ->
+                    if (incoming.text == tfv.text) {
+                        tfv = incoming
+                        return@BasicTextField
                     }
-                    Text(
-                        text = denomNumber,
-                        fontFamily = ValteSansFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = if (denomNumber.length >= 4 && fontScale > 1.15f) 19.sp else 21.sp,
-                        lineHeight = 24.sp,
-                        color = CountingTokens.TextPrimary,
-                        maxLines = 1,
-                        style = TextStyle(fontFeatureSettings = "tnum")
+                    val digitsOnly = sanitizeCountingDigits(incoming.text, maxDigits)
+                    val newCursor = if (incoming.text == digitsOnly) {
+                        incoming.selection.end.coerceIn(0, digitsOnly.length)
+                    } else {
+                        digitsOnly.length
+                    }
+                    tfv = TextFieldValue(
+                        text = digitsOnly,
+                        selection = TextRange(newCursor)
                     )
-                }
-                if (subtitle != null) {
-                    Spacer(modifier = Modifier.height(1.dp))
-                    Text(
-                        text = subtitle,
-                        fontFamily = ValteSansFamily,
-                        fontWeight = FontWeight.Normal,
-                        fontSize = 11.5.sp,
-                        lineHeight = 14.sp,
-                        color = CountingTokens.TextSecondary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            // Centre: 104dp x 44dp fintech outlined numeric cell with soft focus halo
-            Box(
-                modifier = Modifier
-                    .width(104.dp)
-                    .heightIn(min = 44.dp)
-                    .border(
-                        width = 2.5.dp,
-                        color = focusRingColor,
-                        shape = RoundedCornerShape(14.dp)
-                    )
-                    .padding(2.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(fieldBg)
-                        .border(
-                            width = if (isFocused) 1.5.dp else 1.dp,
-                            color = fieldBorderColor,
-                            shape = RoundedCornerShape(12.dp)
-                        )
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    BasicTextField(
-                        value = tfv,
-                        onValueChange = { incoming ->
-                            if (incoming.text == tfv.text) {
-                                tfv = incoming
-                                return@BasicTextField
-                            }
-                            val digitsOnly = sanitizeCountingDigits(incoming.text, maxDigits)
-                            val newCursor = if (incoming.text == digitsOnly) {
-                                incoming.selection.end.coerceIn(0, digitsOnly.length)
-                            } else {
-                                digitsOnly.length
-                            }
-                            tfv = TextFieldValue(
-                                text = digitsOnly,
-                                selection = TextRange(newCursor)
-                            )
-                            onValueChange(digitsOnly)
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .focusRequester(focusRequester)
-                            .semantics {
-                                contentDescription = "${denomination.label} $unitLabel, number"
-                            }
-                            .testTag(inputTag),
-                        singleLine = true,
-                        interactionSource = interactionSource,
-                        cursorBrush = SolidColor(CountingTokens.Purple600),
-                        textStyle = TextStyle(
-                            fontFamily = ValteSansFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 20.sp,
-                            color = if (isFilled) CountingTokens.Purple700 else CountingTokens.TextPrimary,
-                            textAlign = TextAlign.Center,
-                            fontFeatureSettings = "tnum"
-                        ),
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Number,
-                            imeAction = if (isLastRow) ImeAction.Done else ImeAction.Next,
-                            autoCorrectEnabled = false
-                        ),
-                        keyboardActions = KeyboardActions(
-                            onNext = { onNextOrDone() },
-                            onDone = { onNextOrDone() }
-                        ),
-                        decorationBox = { inner ->
-                            Box(
-                                modifier = Modifier.fillMaxWidth(),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (tfv.text.isEmpty()) {
-                                    Text(
-                                        text = "0",
-                                        fontFamily = ValteSansFamily,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 20.sp,
-                                        color = CountingTokens.Placeholder,
-                                        textAlign = TextAlign.Center,
-                                        style = TextStyle(fontFeatureSettings = "tnum")
-                                    )
-                                }
-                                inner()
-                            }
-                        }
-                    )
-                }
-            }
-
-            // Right: 96dp wide, right-aligned, tabular numerals, "0.00" when zero
-            Text(
-                text = rowTotalText,
-                fontFamily = ValteSansFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = amountFontSize,
-                color = when {
-                    rowTotalMinor > 0L -> CountingTokens.TextPrimary
-                    isFocused -> CountingTokens.TextSecondary
-                    else -> CountingTokens.ZeroAmount
+                    onValueChange(digitsOnly)
                 },
-                textAlign = TextAlign.End,
-                maxLines = 1,
-                softWrap = false,
-                style = TextStyle(fontFeatureSettings = "tnum"),
-                modifier = Modifier.width(96.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(focusRequester)
+                    .semantics {
+                        contentDescription = "${denomination.label} $unitLabel, whole number"
+                    }
+                    .testTag(inputTag),
+                singleLine = true,
+                interactionSource = interactionSource,
+                cursorBrush = SolidColor(CountingTokens.Primary),
+                textStyle = TextStyle(
+                    fontFamily = ValteSansFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 20.sp,
+                    color = CountingTokens.TextPrimary,
+                    textAlign = TextAlign.Center,
+                    fontFeatureSettings = "tnum"
+                ),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Number,
+                    imeAction = if (isLastRow) ImeAction.Done else ImeAction.Next,
+                    autoCorrectEnabled = false
+                ),
+                keyboardActions = KeyboardActions(
+                    onNext = { onNextOrDone() },
+                    onDone = { onNextOrDone() }
+                )
             )
         }
+
+        // Right: flexible right-aligned smooth tabular amount, never wraps
+        SmoothEtbText(
+            minorUnits = rowTotalMinor,
+            fontSize = amountFontSize,
+            amountColor = if (rowTotalMinor > 0L) CountingTokens.TextPrimary else CountingTokens.TextSecondary,
+            fontWeight = FontWeight.Medium,
+            showCurrency = false,
+            durationMillis = 180,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(1f)
+        )
     }
 }
 
 /**
- * Compact 72dp elevated white bottom bar (top radius 22dp) with crisp top hairline,
- * dual-scale ETB total readout, and gradient action pill with directional/confirm icon.
+ * Keyboard-aware flat bottom bar.
+ * - Keyboard open: slim 40dp strip showing ONLY the live total.
+ * - Keyboard closed: live total + single solid #6D28D9 primary button.
  */
 @Composable
-internal fun CountingStickyBottomBar(
+internal fun CountingBottomBar(
     totalLabel: String,
     totalMinor: Long,
+    isKeyboardOpen: Boolean,
     buttonText: String,
-    buttonIcon: ImageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+    buttonIcon: ImageVector? = null,
     isLoading: Boolean = false,
-    reducedMotion: Boolean,
     buttonTestTag: String,
     totalTestTag: String,
-    buttonFocusRequester: FocusRequester? = null,
     onButtonClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val barShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
-    val animatedTotal = rememberAnimatedMinorValue(totalMinor, reducedMotion, 250)
     val fontScale = LocalDensity.current.fontScale
-    val formattedNumber = EtbFormatter.format(animatedTotal, includeCurrency = false)
-    val totalFontSize = when {
-        formattedNumber.length >= 13 -> 15.sp
-        formattedNumber.length >= 11 && fontScale > 1.15f -> 15.sp
-        formattedNumber.length >= 11 -> 18.sp
-        fontScale > 1.15f -> 17.sp
-        else -> 21.sp
-    }
+    val formattedNumber = EtbFormatter.format(totalMinor, includeCurrency = false)
 
-    Surface(
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .shadow(
-                elevation = 10.dp,
-                shape = barShape,
-                ambientColor = CountingTokens.Purple700.copy(alpha = 0.08f),
-                spotColor = CountingTokens.Purple700.copy(alpha = 0.12f)
-            ),
-        shape = barShape,
-        color = CountingTokens.Background,
-        border = BorderStroke(1.dp, CountingTokens.Border)
+            .background(CountingTokens.Background)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 72.dp)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Column(
+        HorizontalDivider(color = CountingTokens.Divider, thickness = 1.dp)
+
+        if (isKeyboardOpen) {
+            Row(
                 modifier = Modifier
-                    .weight(1f)
-                    .semantics {
-                        liveRegion = LiveRegionMode.Polite
-                    },
-                verticalArrangement = Arrangement.Center
+                    .fillMaxWidth()
+                    .heightIn(min = 40.dp)
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
                     text = totalLabel,
                     fontFamily = ValteSansFamily,
                     fontWeight = FontWeight.Medium,
-                    fontSize = 11.5.sp,
-                    lineHeight = 15.sp,
+                    fontSize = 12.5.sp,
                     color = CountingTokens.TextSecondary,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(end = 12.dp)
                 )
-                AnimatedMoneyText(
-                    minorUnits = animatedTotal,
-                    fontSize = totalFontSize,
-                    color = if (totalMinor > 0L) CountingTokens.TextPrimary else CountingTokens.ZeroAmount,
+                SmoothEtbText(
+                    minorUnits = totalMinor,
+                    fontSize = if (formattedNumber.length >= 13 && fontScale > 1.15f) 13.5.sp else 15.5.sp,
+                    currencyColor = CountingTokens.TextSecondary,
+                    amountColor = CountingTokens.TextPrimary,
+                    fontWeight = FontWeight.Bold,
+                    durationMillis = 240,
                     modifier = Modifier.testTag(totalTestTag)
                 )
             }
+        } else {
+            val totalFontSize = when {
+                formattedNumber.length >= 14 -> 15.sp
+                formattedNumber.length >= 12 && fontScale > 1.15f -> 15.sp
+                formattedNumber.length >= 12 -> 17.sp
+                fontScale > 1.2f -> 17.sp
+                else -> 19.sp
+            }
 
-            CountingGradientButton(
-                text = buttonText,
-                trailingIcon = buttonIcon,
-                isLoading = isLoading,
-                onClick = onButtonClick,
-                focusRequester = buttonFocusRequester,
-                reducedMotion = reducedMotion,
-                testTag = buttonTestTag
-            )
-        }
-    }
-}
-
-@Composable
-internal fun AnimatedMoneyText(
-    minorUnits: Long,
-    fontSize: TextUnit,
-    color: Color,
-    modifier: Modifier = Modifier
-) {
-    val numberPart = EtbFormatter.format(minorUnits, includeCurrency = false)
-    val currencySize = (fontSize.value * 0.62f).sp
-    Text(
-        text = buildAnnotatedString {
-            withStyle(
-                SpanStyle(
-                    fontFamily = ValteSansFamily,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = currencySize,
-                    color = CountingTokens.TextSecondary
-                )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 68.dp)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                append("ETB ")
-            }
-            withStyle(
-                SpanStyle(
-                    fontFamily = ValteSansFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = fontSize,
-                    color = color,
-                    fontFeatureSettings = "tnum"
-                )
-            ) {
-                append(numberPart)
-            }
-        },
-        maxLines = 1,
-        softWrap = false,
-        overflow = TextOverflow.Ellipsis,
-        modifier = modifier
-    )
-}
-
-@Composable
-internal fun CountingGradientButton(
-    text: String,
-    trailingIcon: ImageVector? = null,
-    isLoading: Boolean = false,
-    onClick: () -> Unit,
-    focusRequester: FocusRequester? = null,
-    reducedMotion: Boolean = false,
-    modifier: Modifier = Modifier,
-    testTag: String
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val focused by interactionSource.collectIsFocusedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed && !isLoading && !reducedMotion) 0.97f else 1f,
-        animationSpec = tween(durationMillis = 120),
-        label = "counting_cta_scale"
-    )
-    val pillShape = RoundedCornerShape(percent = 50)
-    val focusRingModifier = if (focused) {
-        Modifier
-            .border(
-                width = 2.dp,
-                color = CountingTokens.Purple500,
-                shape = pillShape
-            )
-            .padding(2.dp)
-    } else {
-        Modifier
-    }
-
-    Box(
-        modifier = modifier
-            .then(focusRingModifier)
-            .heightIn(min = 48.dp)
-            .widthIn(min = 126.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .shadow(
-                elevation = if (isLoading) 0.dp else 8.dp,
-                shape = pillShape,
-                ambientColor = CountingTokens.Purple500.copy(alpha = 0.25f),
-                spotColor = CountingTokens.Purple500.copy(alpha = 0.30f)
-            )
-            .clip(pillShape)
-            .background(
-                brush = Brush.horizontalGradient(
-                    colors = listOf(
-                        CountingTokens.Purple700,
-                        CountingTokens.Purple600,
-                        CountingTokens.Purple500,
-                        CountingTokens.Purple400
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = totalLabel,
+                        fontFamily = ValteSansFamily,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 12.sp,
+                        lineHeight = 15.sp,
+                        color = CountingTokens.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                )
-            )
-            .let { base ->
-                if (focusRequester != null) base.focusRequester(focusRequester) else base
-            }
-            .clickable(
-                enabled = !isLoading,
-                role = Role.Button,
-                interactionSource = interactionSource,
-                indication = ripple(color = Color.White),
-                onClick = onClick
-            )
-            .padding(horizontal = 16.dp, vertical = 12.dp)
-            .testTag(testTag),
-        contentAlignment = Alignment.Center
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text(
-                text = if (isLoading) "Saving..." else text,
-                fontFamily = ValteSansFamily,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 14.5.sp,
-                color = Color.White,
-                maxLines = 1,
-                softWrap = false
-            )
-            if (trailingIcon != null && !isLoading) {
-                Icon(
-                    imageVector = trailingIcon,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(16.dp)
-                )
+                    SmoothEtbText(
+                        minorUnits = totalMinor,
+                        fontSize = totalFontSize,
+                        currencyColor = CountingTokens.TextSecondary,
+                        amountColor = CountingTokens.TextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        durationMillis = 240,
+                        modifier = Modifier.testTag(totalTestTag)
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .widthIn(min = 124.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            if (isLoading) CountingTokens.Primary.copy(alpha = 0.72f)
+                            else CountingTokens.Primary
+                        )
+                        .clickable(
+                            enabled = !isLoading,
+                            role = Role.Button,
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = ripple(color = Color.White),
+                            onClick = onButtonClick
+                        )
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .testTag(buttonTestTag),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = if (isLoading) "Saving..." else buttonText,
+                            fontFamily = ValteSansFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.5.sp,
+                            color = Color.White,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        if (buttonIcon != null && !isLoading) {
+                            Icon(
+                                imageVector = buttonIcon,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
             }
         }
     }

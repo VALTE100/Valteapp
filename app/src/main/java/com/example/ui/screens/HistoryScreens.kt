@@ -66,8 +66,8 @@ import com.example.ui.theme.ValteSansFamily
 import com.example.ui.theme.ValteSecondaryPurple
 import com.example.ui.theme.ValteSecondaryText
 
-private val HistoryCanvas = Color(0xFFF7F5FC)
-private val HistoryCardBorder = Color(0xFFE6E1F4)
+private val HistoryCanvas = Color(0xFFF7F7FA)
+private val HistoryCardBorder = Color(0xFFE8E8EF)
 
 private fun parseMonthDay(isoDate: String): Pair<String, String> {
     val parts = isoDate.split("-")
@@ -110,6 +110,7 @@ fun HistoryListScreen(
     ) {
         ValteCurvedHeader(
             title = "Daily History",
+            subtitle = branchName,
             onBack = onBack,
             bottomColor = HistoryCanvas
         )
@@ -235,23 +236,18 @@ private fun HistoryRecordRow(
     val (monthLabel, dayLabel) = remember(record.businessDate) {
         parseMonthDay(record.businessDate)
     }
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(16.dp)
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .shadow(
-                elevation = 8.dp,
-                shape = shape,
-                ambientColor = ValtePrimaryPurple.copy(alpha = 0.05f),
-                spotColor = ValtePrimaryPurple.copy(alpha = 0.08f)
-            )
             .clip(shape)
             .testTag("history_row_${record.businessDate}")
             .clickable(onClick = onClick),
         shape = shape,
         color = Color.White,
-        border = BorderStroke(1.dp, HistoryCardBorder)
+        border = BorderStroke(1.dp, HistoryCardBorder),
+        shadowElevation = 0.dp
     ) {
         Row(
             modifier = Modifier
@@ -365,34 +361,20 @@ fun HistoryDetailScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Column(modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth()) {
-                val cardShape = RoundedCornerShape(22.dp)
+                val cardShape = RoundedCornerShape(16.dp)
                 Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .shadow(
-                            elevation = 14.dp,
-                            shape = cardShape,
-                            ambientColor = ValtePrimaryPurple.copy(alpha = 0.06f),
-                            spotColor = ValtePrimaryPurple.copy(alpha = 0.10f)
-                        ),
+                    modifier = Modifier.fillMaxWidth(),
                     shape = cardShape,
                     color = Color.White,
-                    border = BorderStroke(1.dp, HistoryCardBorder)
+                    border = BorderStroke(1.dp, HistoryCardBorder),
+                    shadowElevation = 0.dp
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(3.5.dp)
-                                .background(
-                                    Brush.horizontalGradient(
-                                        listOf(
-                                            ValtePrimaryPurple,
-                                            ValteSecondaryPurple,
-                                            ValteGradientEnd
-                                        )
-                                    )
-                                )
+                                .height(3.dp)
+                                .background(ValtePrimaryPurple)
                         )
                         Column(
                             modifier = Modifier.padding(20.dp),

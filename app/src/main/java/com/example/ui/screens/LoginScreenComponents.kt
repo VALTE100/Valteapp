@@ -90,22 +90,22 @@ import kotlinx.coroutines.delay
 
 // Scoped strictly to Login screen polish so other screens remain untouched.
 internal object LoginTokens {
-    val Purple700 = Color(0xFF4F25C8)
-    val Purple600 = Color(0xFF6A35E0)
-    val Purple500 = Color(0xFF7C3AED)
-    val Purple400 = Color(0xFFA855F7)
+    val Purple700 = Color(0xFF5B21B6)
+    val Purple600 = Color(0xFF6D28D9)
+    val Purple500 = Color(0xFF6D28D9)
+    val Purple400 = Color(0xFF8B5CF6)
 
     val Background = Color(0xFFFFFFFF)
-    val Border = Color(0xFFE4DFF2)
-    val Divider = Color(0xFFECE9F5)
+    val Border = Color(0xFFE8E8EF)
+    val Divider = Color(0xFFE5E7EB)
     val GoogleBorder = Color(0xFFDADCE0)
-    val GooglePressedBg = Color(0xFFF6F5FB)
+    val GooglePressedBg = Color(0xFFF7F7FA)
 
-    val TextPrimary = Color(0xFF1F2430)
-    val TextSecondary = Color(0xFF5B6475)
+    val TextPrimary = Color(0xFF161822)
+    val TextSecondary = Color(0xFF5F6475)
 
-    val Red = Color(0xFFE65B62)
-    val RedLight = Color(0xFFFFF0F0)
+    val Red = Color(0xFFD93843)
+    val RedLight = Color(0xFFFDEEEF)
 
     val EntranceEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 }
@@ -488,40 +488,21 @@ internal fun LoginGradientPillButton(
         animationSpec = tween(durationMillis = 120),
         label = "login_button_scale"
     )
-    val shape = RoundedCornerShape(percent = 50)
+    val shape = RoundedCornerShape(14.dp)
     val interactive = enabled && !isLoading
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(56.dp)
+            .height(54.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
-            .shadow(
-                elevation = if (enabled) 12.dp else 0.dp,
-                shape = shape,
-                ambientColor = LoginTokens.Purple500.copy(alpha = 0.25f),
-                spotColor = LoginTokens.Purple500.copy(alpha = 0.28f)
-            )
             .clip(shape)
             .background(
-                brush = Brush.horizontalGradient(
-                    colors = if (enabled) {
-                        listOf(
-                            LoginTokens.Purple700,
-                            LoginTokens.Purple600,
-                            LoginTokens.Purple500,
-                            LoginTokens.Purple400
-                        )
-                    } else {
-                        listOf(
-                            LoginTokens.Purple500.copy(alpha = 0.45f),
-                            LoginTokens.Purple400.copy(alpha = 0.45f)
-                        )
-                    }
-                )
+                if (enabled) LoginTokens.Purple600
+                else LoginTokens.Purple600.copy(alpha = 0.42f)
             )
             .clickable(
                 enabled = interactive,
@@ -580,13 +561,13 @@ internal fun GoogleSignInButton(
         animationSpec = tween(durationMillis = 100),
         label = "google_button_bg"
     )
-    val shape = RoundedCornerShape(percent = 50)
+    val shape = RoundedCornerShape(14.dp)
     val interactive = enabled && !isLoading
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .height(56.dp)
+            .height(54.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale

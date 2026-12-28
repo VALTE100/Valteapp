@@ -63,8 +63,8 @@ import com.example.ui.theme.ValteSecondaryPurple
 import com.example.ui.theme.ValteSecondaryText
 import kotlinx.coroutines.launch
 
-private val OnboardingCanvas = Color(0xFFF7F5FC)
-private val OnboardingCardBorder = Color(0xFFE6E1F4)
+private val OnboardingCanvas = Color(0xFFF7F7FA)
+private val OnboardingCardBorder = Color(0xFFE8E8EF)
 
 private data class OnboardingPageData(
     val titleRes: Int,
@@ -80,7 +80,7 @@ private val onboardingPages = listOf(
         descRes = R.string.onboarding_desc_1,
         icon = Icons.Rounded.Calculate,
         iconContentDesc = "Calculator icon",
-        accent = Color(0xFF6A35E0)
+        accent = Color(0xFF6D28D9)
     ),
     OnboardingPageData(
         titleRes = R.string.onboarding_title_2,
@@ -94,7 +94,7 @@ private val onboardingPages = listOf(
         descRes = R.string.onboarding_desc_3,
         icon = Icons.Rounded.CheckCircle,
         iconContentDesc = "Verification check icon",
-        accent = Color(0xFF18B89A)
+        accent = Color(0xFF0F9F7C)
     )
 )
 
@@ -183,36 +183,18 @@ fun OnboardingScreen(
                         }
 
                         Surface(
-                            modifier = Modifier
-                                .size(128.dp)
-                                .shadow(
-                                    elevation = 20.dp,
-                                    shape = RoundedCornerShape(32.dp),
-                                    ambientColor = item.accent.copy(alpha = 0.22f),
-                                    spotColor = item.accent.copy(alpha = 0.24f)
-                                ),
-                            shape = RoundedCornerShape(32.dp),
+                            modifier = Modifier.size(120.dp),
+                            shape = RoundedCornerShape(28.dp),
                             color = Color.White,
-                            border = BorderStroke(1.dp, OnboardingCardBorder)
+                            border = BorderStroke(1.dp, OnboardingCardBorder),
+                            shadowElevation = 2.dp
                         ) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .padding(14.dp)
-                                    .clip(RoundedCornerShape(22.dp))
-                                    .background(
-                                        Brush.linearGradient(
-                                            colors = if (item.accent == Color(0xFF18B89A)) {
-                                                listOf(Color(0xFF18B89A), Color(0xFF28C7A8))
-                                            } else {
-                                                listOf(
-                                                    ValtePrimaryPurple,
-                                                    ValteSecondaryPurple,
-                                                    ValteGradientEnd
-                                                )
-                                            }
-                                        )
-                                    ),
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(item.accent),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(

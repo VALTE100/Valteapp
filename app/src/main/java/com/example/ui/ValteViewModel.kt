@@ -664,6 +664,10 @@ class ValteViewModel(
         }
     }
 
+    fun showFeedback(message: String) {
+        _uiState.update { it.copy(feedbackMessage = message) }
+    }
+
     fun clearFeedback() {
         _uiState.update { it.copy(feedbackMessage = null) }
     }

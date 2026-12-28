@@ -525,7 +525,7 @@ fun RegisterScreen(
     var confirmPassword by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
 
-    val registerCanvas = Color(0xFFF7F5FC)
+    val registerCanvas = Color(0xFFF7F7FA)
     Box(
         modifier = modifier
             .fillMaxSize()

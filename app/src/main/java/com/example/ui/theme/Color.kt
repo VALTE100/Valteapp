@@ -3,27 +3,29 @@ package com.example.ui.theme
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
-// VALTE Brand Palette (exact user-specified fintech colors)
-val ValtePrimaryPurple = Color(0xFF5521B8)
-val ValteSecondaryPurple = Color(0xFF783BE5)
-val ValteGradientStart = Color(0xFF42109A)
-val ValteGradientMid = Color(0xFF6A29CF)
-val ValteGradientEnd = Color(0xFFA94BE8)
+// Unified VALTE Design System (modern crisp fintech palette anchored on #6D28D9)
+val ValtePrimaryPurple = Color(0xFF6D28D9)
+val ValteSecondaryPurple = Color(0xFF7C3AED)
+val ValteGradientStart = Color(0xFF5B21B6)
+val ValteGradientMid = Color(0xFF6D28D9)
+val ValteGradientEnd = Color(0xFF8B5CF6)
 
-val ValteBackground = Color(0xFFFFFFFF)
-val ValteLavenderSurface = Color(0xFFF6F3FC)
-val ValteLavenderBorder = Color(0xFFE6DDF6)
-val ValteLavenderMuted = Color(0xFFDDD2F2)
-val ValteWaveSoft = Color(0xFFEEE8FA)
+val ValteBackground = Color(0xFFF7F7FA)
+val ValteSurface = Color(0xFFFFFFFF)
+val ValteLavenderSurface = Color(0xFFF3EEFD)
+val ValteLavenderBorder = Color(0xFFE8E8EF)
+val ValteLavenderMuted = Color(0xFFD9D5E8)
+val ValteWaveSoft = Color(0xFFEEE9FC)
 
-val ValtePrimaryText = Color(0xFF211638)
-val ValteSecondaryText = Color(0xFF888296)
-val ValteDivider = Color(0xFFECE7F4)
+val ValtePrimaryText = Color(0xFF161822)
+val ValteSecondaryText = Color(0xFF5F6475)
+val ValteMutedText = Color(0xFF8E93A4)
+val ValteDivider = Color(0xFFE5E7EB)
 
-val ValteSuccessGreen = Color(0xFF18B58A)
-val ValteSuccessContainer = Color(0xFFE6F8F2)
-val ValteErrorRed = Color(0xFFE65363)
-val ValteErrorContainer = Color(0xFFFDECEF)
+val ValteSuccessGreen = Color(0xFF0F9F7C)
+val ValteSuccessContainer = Color(0xFFE8F7F2)
+val ValteErrorRed = Color(0xFFD93843)
+val ValteErrorContainer = Color(0xFFFDEEEF)
 
 val ValtePrimaryGradient = Brush.linearGradient(
     colors = listOf(ValteGradientStart, ValtePrimaryPurple, ValteSecondaryPurple)
@@ -34,9 +36,9 @@ val ValteSplashGradient = Brush.verticalGradient(
 )
 
 val ValteHeaderGradient = Brush.horizontalGradient(
-    colors = listOf(ValteGradientStart, ValteSecondaryPurple, ValteGradientEnd)
+    colors = listOf(ValtePrimaryPurple, ValtePrimaryPurple)
 )
 
 val ValteButtonGradient = Brush.horizontalGradient(
-    colors = listOf(ValtePrimaryPurple, ValteSecondaryPurple, ValteGradientEnd)
+    colors = listOf(ValtePrimaryPurple, ValtePrimaryPurple)
 )

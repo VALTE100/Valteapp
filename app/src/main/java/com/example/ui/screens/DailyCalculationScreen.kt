@@ -56,6 +56,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
@@ -77,16 +78,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -108,6 +104,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -116,6 +113,9 @@ import com.example.R
 import com.example.domain.DateUtils
 import com.example.domain.EtbFormatter
 import com.example.ui.ValteUiState
+import com.example.ui.components.CashBookPreviewSheet
+import com.example.ui.components.SmoothEtbText
+import com.example.ui.components.ValteCurvedHeader
 import com.example.ui.theme.ValteSansFamily
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -131,26 +131,26 @@ private const val CR_SIGN: Long = -1L
 private const val DR_SIGN: Long = +1L
 
 private object CalcTokens {
-    val Purple700 = Color(0xFF4F25C8)
-    val Purple600 = Color(0xFF6A35E0)
-    val Purple500 = Color(0xFF7C3AED)
-    val Purple400 = Color(0xFFA855F7)
-    val Purple50 = Color(0xFFF4F0FF)
+    val Purple700 = Color(0xFF5B21B6)
+    val Purple600 = Color(0xFF6D28D9)
+    val Purple500 = Color(0xFF6D28D9)
+    val Purple400 = Color(0xFF8B5CF6)
+    val Purple50 = Color(0xFFF3EEFD)
 
-    val Canvas = Color(0xFFF7F5FC)
+    val Canvas = Color(0xFFF7F7FA)
     val Background = Color(0xFFFFFFFF)
-    val SurfaceSoft = Color(0xFFFAF8FF)
-    val Border = Color(0xFFE6E1F4)
-    val InputBorder = Color(0xFFE4DFF2)
+    val SurfaceSoft = Color(0xFFFAFAFD)
+    val Border = Color(0xFFE8E8EF)
+    val InputBorder = Color(0xFFD8D8E2)
 
-    val TextPrimary = Color(0xFF1F2430)
-    val TextSecondary = Color(0xFF5B6475)
+    val TextPrimary = Color(0xFF161822)
+    val TextSecondary = Color(0xFF5F6475)
     val Placeholder = Color(0xFF9AA3B5)
 
-    val Green = Color(0xFF18B89A)
-    val GreenLight = Color(0xFFE8F8F3)
-    val Red = Color(0xFFE65B62)
-    val RedLight = Color(0xFFFFF0F0)
+    val Green = Color(0xFF0F9F7C)
+    val GreenLight = Color(0xFFE8F7F2)
+    val Red = Color(0xFFD93843)
+    val RedLight = Color(0xFFFDEEEF)
 
     val EntranceEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
     val StateEasing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
@@ -331,6 +331,7 @@ fun DailyCalculationScreen(
     onDebitChange: (String) -> Unit,
     onUpdatePreviousBalance: (String) -> Unit,
     onContinue: () -> Unit,
+    onFeedback: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
@@ -354,6 +355,7 @@ fun DailyCalculationScreen(
     val crFocusRequester = remember { FocusRequester() }
     val continueFocusRequester = remember { FocusRequester() }
     var showEditPrevDialog by remember { mutableStateOf(false) }
+    var showPreviewSheet by remember { mutableStateOf(false) }
     var prevDialogText by remember { mutableStateOf("") }
 
     // Restore persisted CR and DR inputs from working_state so navigation or restart never wipes them.
@@ -436,13 +438,30 @@ fun DailyCalculationScreen(
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
         ) {
-            // 1. Compact purple gradient wave app bar
-            DailyCalcAppBar(
+            // 1. Compact flat solid #6D28D9 app bar with quick Cash Book Preview button
+            ValteCurvedHeader(
                 title = stringResource(R.string.label_daily_calculation),
-                onBack = onBack
+                subtitle = "${state.branchName} · ${DateUtils.formatDisplayDate(state.workingDate)}",
+                onBack = onBack,
+                bottomColor = CalcTokens.Canvas,
+                trailing = {
+                    IconButton(
+                        onClick = {
+                            keyboardController?.hide()
+                            showPreviewSheet = true
+                        },
+                        modifier = Modifier.testTag("calc_preview_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ReceiptLong,
+                            contentDescription = "Cash book preview",
+                            tint = Color.White
+                        )
+                    }
+                }
             )
 
-            // Main scrollable body (fits without scrolling on 360x800 when keyboard is closed)
+            // Main scrollable body
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -452,46 +471,23 @@ fun DailyCalculationScreen(
             ) {
                 Column(
                     modifier = Modifier
-                        .widthIn(max = 500.dp)
+                        .widthIn(max = 520.dp)
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 12.dp)
+                        .padding(horizontal = 20.dp, vertical = 14.dp)
                 ) {
-                    // 2. Quiet branch + date pill chip
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .calcEntrance(0, reducedMotion),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = state.branchName,
-                            fontFamily = ValteSansFamily,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 14.sp,
-                            color = CalcTokens.TextSecondary
-                        )
-                        Surface(
-                            modifier = Modifier.height(32.dp),
-                            shape = RoundedCornerShape(percent = 50),
-                            color = CalcTokens.Purple50
-                        ) {
-                            Box(
-                                modifier = Modifier.padding(horizontal = 12.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = DateUtils.formatDisplayDate(state.workingDate),
-                                    fontFamily = ValteSansFamily,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 13.sp,
-                                    color = CalcTokens.Purple600
-                                )
-                            }
-                        }
-                    }
+                    // 2. Live Counted Cash strip (Bundle | Petty | Total Cash) — tap to open Cash Book Preview
+                    CountedCashSummaryCard(
+                        bundleMinor = state.totalBundleCashMinor,
+                        pettyMinor = state.totalPettyCashMinor,
+                        totalMinor = state.physicalCashMinor,
+                        onOpenPreview = {
+                            keyboardController?.hide()
+                            showPreviewSheet = true
+                        },
+                        modifier = Modifier.calcEntrance(0, reducedMotion)
+                    )
 
-                    Spacer(modifier = Modifier.height(18.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
                     // 3. Read-only Previous Ending Balance row (no border box, small lock icon, hairline below)
                     Column(
@@ -665,38 +661,45 @@ fun DailyCalculationScreen(
                 }
             }
 
-            // 6. Sticky white bottom Continue bar above keyboard & gesture bar
-            Box(
+            // 6. Clean flat white bottom Continue bar above keyboard & gesture bar
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .shadow(
-                        elevation = 16.dp,
-                        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-                        ambientColor = CalcTokens.Purple700.copy(alpha = 0.09f),
-                        spotColor = CalcTokens.Purple700.copy(alpha = 0.12f)
-                    )
-                    .background(
-                        color = CalcTokens.Background,
-                        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
-                    )
-                    .padding(horizontal = 24.dp, vertical = 16.dp)
-                    .calcEntrance(5, reducedMotion)
+                    .background(CalcTokens.Background)
             ) {
+                HorizontalDivider(color = CalcTokens.Border, thickness = 1.dp)
                 Box(
                     modifier = Modifier
-                        .widthIn(max = 500.dp)
                         .fillMaxWidth()
-                        .align(Alignment.Center)
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    CalcContinuePillButton(
-                        text = if (state.isBusy) "Saving..." else stringResource(R.string.action_continue),
-                        enabled = !isNegativeBalance && !state.isBusy,
-                        focusRequester = continueFocusRequester,
-                        onClick = onContinue
-                    )
+                    Box(
+                        modifier = Modifier
+                            .widthIn(max = 520.dp)
+                            .fillMaxWidth()
+                    ) {
+                        CalcContinuePillButton(
+                            text = if (state.isBusy) "Saving..." else stringResource(R.string.action_continue),
+                            enabled = !isNegativeBalance && !state.isBusy,
+                            focusRequester = continueFocusRequester,
+                            onClick = onContinue
+                        )
+                    }
                 }
             }
         }
+    }
+
+    if (showPreviewSheet) {
+        val previewState = remember(state, debitMinor, creditMinor) {
+            state.copy(debitMinor = debitMinor, creditMinor = creditMinor)
+        }
+        CashBookPreviewSheet(
+            state = previewState,
+            onDismiss = { showPreviewSheet = false },
+            onFeedback = onFeedback
+        )
     }
 
     if (showEditPrevDialog) {
@@ -760,100 +763,113 @@ fun DailyCalculationScreen(
 }
 
 @Composable
-private fun DailyCalcAppBar(
-    title: String,
-    onBack: () -> Unit
+private fun CountedCashSummaryCard(
+    bundleMinor: Long,
+    pettyMinor: Long,
+    totalMinor: Long,
+    onOpenPreview: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    Box(
-        modifier = Modifier
+    Surface(
+        modifier = modifier
             .fillMaxWidth()
-            .background(CalcTokens.Canvas)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(
+                role = Role.Button,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = ripple(color = CalcTokens.Purple600.copy(alpha = 0.12f)),
+                onClick = onOpenPreview
+            )
+            .testTag("calc_counted_cash_card"),
+        shape = RoundedCornerShape(14.dp),
+        color = CalcTokens.Background,
+        border = BorderStroke(1.dp, CalcTokens.Border),
+        shadowElevation = 0.dp
     ) {
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(statusTop + 74.dp)
-        ) {
-            val w = size.width
-            val h = size.height
-            val backWave = Path().apply {
-                moveTo(0f, 0f)
-                lineTo(w, 0f)
-                lineTo(w, h * 0.88f)
-                cubicTo(w * 0.68f, h * 1.07f, w * 0.30f, h * 0.78f, 0f, h * 0.94f)
-                close()
-            }
-            drawPath(backWave, color = CalcTokens.Purple500.copy(alpha = 0.14f))
-
-            val wave = Path().apply {
-                moveTo(0f, 0f)
-                lineTo(w, 0f)
-                lineTo(w, h * 0.80f)
-                cubicTo(w * 0.68f, h * 1.01f, w * 0.30f, h * 0.72f, 0f, h * 0.88f)
-                close()
-            }
-            drawPath(
-                path = wave,
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        CalcTokens.Purple700,
-                        CalcTokens.Purple600,
-                        CalcTokens.Purple500,
-                        CalcTokens.Purple400
-                    ),
-                    start = Offset.Zero,
-                    end = Offset(w, h)
-                )
-            )
-            drawCircle(
-                color = Color.White.copy(alpha = 0.08f),
-                radius = w * 0.32f,
-                center = Offset(w * 0.90f, h * 0.22f)
-            )
-            drawCircle(
-                color = Color.White.copy(alpha = 0.12f),
-                radius = w * 0.21f,
-                center = Offset(w * 0.90f, h * 0.22f),
-                style = Stroke(width = 1.2.dp.toPx())
-            )
-            val dotSpacing = 14.dp.toPx()
-            for (r in 0 until 2) {
-                for (c in 0 until 5) {
-                    drawCircle(
-                        color = Color.White.copy(alpha = (0.20f - c * 0.03f).coerceAtLeast(0.05f)),
-                        radius = 1.4.dp.toPx(),
-                        center = Offset(w * 0.72f + c * dotSpacing, statusTop.toPx() + 14.dp.toPx() + r * dotSpacing)
-                    )
-                }
-            }
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = statusTop, bottom = 14.dp, start = 4.dp, end = 16.dp)
-                .height(52.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier.testTag("header_back_button")
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "Back",
-                    tint = Color.White
+                Text(
+                    text = "COUNTED CASH",
+                    fontFamily = ValteSansFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    letterSpacing = 0.7.sp,
+                    color = CalcTokens.TextSecondary
+                )
+                Text(
+                    text = "Preview & Copy",
+                    fontFamily = ValteSansFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp,
+                    color = CalcTokens.Purple600
                 )
             }
-            Text(
-                text = title,
-                fontFamily = ValteSansFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 20.sp,
-                color = Color.White
-            )
+            HorizontalDivider(color = CalcTokens.Border, thickness = 1.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CountedCashMiniCol(
+                    label = "Bundle",
+                    amountMinor = bundleMinor,
+                    valueColor = CalcTokens.TextPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+                CountedCashMiniCol(
+                    label = "Petty",
+                    amountMinor = pettyMinor,
+                    valueColor = CalcTokens.TextPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+                CountedCashMiniCol(
+                    label = "Total",
+                    amountMinor = totalMinor,
+                    valueColor = CalcTokens.Purple600,
+                    bold = true,
+                    modifier = Modifier.weight(1.15f)
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun CountedCashMiniCol(
+    label: String,
+    amountMinor: Long,
+    valueColor: Color,
+    modifier: Modifier = Modifier,
+    bold: Boolean = false
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.Start
+    ) {
+        Text(
+            text = label,
+            fontFamily = ValteSansFamily,
+            fontWeight = FontWeight.Medium,
+            fontSize = 11.5.sp,
+            color = CalcTokens.TextSecondary,
+            maxLines = 1
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        SmoothEtbText(
+            minorUnits = amountMinor,
+            fontSize = if (bold) 14.sp else 13.sp,
+            amountColor = valueColor,
+            fontWeight = if (bold) FontWeight.Bold else FontWeight.SemiBold,
+            showCurrency = false,
+            durationMillis = 220
+        )
     }
 }
 
@@ -1122,38 +1138,25 @@ private fun CalculatedBalanceBlock(
     }
     val scale = (widthFactor * lenFactor).coerceIn(0.66f, 1.0f)
 
-    val cardShape = RoundedCornerShape(22.dp)
+    val cardShape = RoundedCornerShape(16.dp)
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .shadow(
-                elevation = 14.dp,
-                shape = cardShape,
-                ambientColor = if (isNegative) CalcTokens.Red.copy(alpha = 0.12f) else CalcTokens.Purple700.copy(alpha = 0.07f),
-                spotColor = if (isNegative) CalcTokens.Red.copy(alpha = 0.16f) else CalcTokens.Purple700.copy(alpha = 0.12f)
-            )
             .semantics(mergeDescendants = true) {
                 liveRegion = LiveRegionMode.Polite
                 contentDescription = "Calculated ending balance, ${sign}ETB $formattedNumber"
             },
         shape = cardShape,
         color = CalcTokens.Background,
-        border = BorderStroke(1.dp, if (isNegative) CalcTokens.Red.copy(alpha = 0.35f) else CalcTokens.Border)
+        border = BorderStroke(1.dp, if (isNegative) CalcTokens.Red.copy(alpha = 0.45f) else CalcTokens.Border),
+        shadowElevation = 0.dp
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(3.5.dp)
-                    .background(
-                        brush = if (isNegative) {
-                            Brush.horizontalGradient(listOf(CalcTokens.Red, Color(0xFFFF8A90)))
-                        } else {
-                            Brush.horizontalGradient(
-                                listOf(CalcTokens.Purple700, CalcTokens.Purple500, CalcTokens.Purple400)
-                            )
-                        }
-                    )
+                    .height(3.dp)
+                    .background(if (isNegative) CalcTokens.Red else CalcTokens.Purple600)
             )
 
             Column(
@@ -1273,46 +1276,27 @@ private fun CalcContinuePillButton(
         animationSpec = tween(durationMillis = 120),
         label = "calc_continue_scale"
     )
-    val pillShape = RoundedCornerShape(percent = 50)
-    val ringColor = if (focused && enabled) CalcTokens.Purple500.copy(alpha = 0.25f) else Color.Transparent
+    val buttonShape = RoundedCornerShape(14.dp)
+    val ringColor = if (focused && enabled) CalcTokens.Purple600.copy(alpha = 0.25f) else Color.Transparent
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .border(width = 3.dp, color = ringColor, shape = pillShape)
-            .padding(3.dp)
+            .border(width = 2.dp, color = ringColor, shape = buttonShape)
+            .padding(2.dp)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp)
+                .height(54.dp)
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale
                 }
-                .shadow(
-                    elevation = if (enabled) 12.dp else 0.dp,
-                    shape = pillShape,
-                    ambientColor = CalcTokens.Purple500.copy(alpha = 0.25f),
-                    spotColor = CalcTokens.Purple500.copy(alpha = 0.28f)
-                )
-                .clip(pillShape)
+                .clip(buttonShape)
                 .background(
-                    brush = Brush.horizontalGradient(
-                        colors = if (enabled) {
-                            listOf(
-                                CalcTokens.Purple700,
-                                CalcTokens.Purple600,
-                                CalcTokens.Purple500,
-                                CalcTokens.Purple400
-                            )
-                        } else {
-                            listOf(
-                                CalcTokens.Purple500.copy(alpha = 0.38f),
-                                CalcTokens.Purple400.copy(alpha = 0.38f)
-                            )
-                        }
-                    )
+                    if (enabled) CalcTokens.Purple600
+                    else CalcTokens.Purple600.copy(alpha = 0.38f)
                 )
                 .focusRequester(focusRequester)
                 .focusable(interactionSource = interactionSource)
@@ -1330,8 +1314,11 @@ private fun CalcContinuePillButton(
                 text = text,
                 fontFamily = ValteSansFamily,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 17.sp,
-                color = Color.White
+                fontSize = 15.5.sp,
+                color = Color.White,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
