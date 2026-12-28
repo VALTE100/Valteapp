@@ -70,7 +70,7 @@ class MainActivity : ComponentActivity() {
             workingStateDao = db.workingStateDao(),
             dailyHistoryDao = db.dailyHistoryDao()
         )
-        val authService = com.example.data.auth.DefaultAuthService(repository, applicationContext)
+        val authService = com.example.data.auth.DefaultAuthService(repository, this)
         val factory = ValteViewModelFactory(repository, authService)
 
         setContent {
