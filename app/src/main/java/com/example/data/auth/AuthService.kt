@@ -36,10 +36,10 @@ interface AuthService {
 
 class DefaultAuthService(
     private val repository: ValteRepository,
-    private val context: Context
+    private val context: Context? = null
 ) : AuthService {
 
-    private val credentialManager by lazy { CredentialManager.create(context.applicationContext) }
+    private val credentialManager by lazy { context?.let { CredentialManager.create(it.applicationContext) } }
     private val firebaseAuth by lazy { FirebaseAuth.getInstance() }
 
     override suspend fun signInWithEmail(username: String, password: String): Result<AuthSession> {
@@ -53,9 +53,11 @@ class DefaultAuthService(
     }
 
     override suspend fun signInWithGoogle(): Result<AuthSession> = try {
+        val appContext = context ?: return Result.failure(IllegalStateException("Google sign-in is not configured for this app."))
+        val manager = credentialManager ?: return Result.failure(IllegalStateException("Google sign-in is not configured for this app."))
         val googleOption = GetGoogleIdOption.Builder()
             .setFilterByAuthorizedAccounts(false)
-            .setServerClientId(context.getString(R.string.default_web_client_id))
+            .setServerClientId(appContext.getString(R.string.default_web_client_id))
             .setAutoSelectEnabled(false)
             .build()
 
@@ -63,8 +65,8 @@ class DefaultAuthService(
             .addCredentialOption(googleOption)
             .build()
 
-        val response = credentialManager.getCredential(
-            context = context,
+        val response = manager.getCredential(
+            context = appContext,
             request = request
         )
         val credential = response.credential
