@@ -39,7 +39,7 @@ class DefaultAuthService(
     private val context: Context? = null
 ) : AuthService {
 
-    private val credentialManager by lazy { context?.let { CredentialManager.create(it.applicationContext) } }
+    private val credentialManager by lazy { context?.let { CredentialManager.create(it) } }
     private val firebaseAuth by lazy { FirebaseAuth.getInstance() }
 
     override suspend fun signInWithEmail(username: String, password: String): Result<AuthSession> {
