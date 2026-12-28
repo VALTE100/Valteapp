@@ -21,7 +21,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Prepare debug signing key
+      - name: Restore stable test signing key
+        id: debug-key-cache
+        uses: actions/cache@v4
+        with:
+          path: debug.keystore
+          key: valte-test-debug-signing-key-v1
+      - name: Create test signing key when cache is empty
+        if: steps.debug-key-cache.outputs.cache-hit != 'true'
         run: |
           keytool -genkeypair -v \
             -keystore debug.keystore \
@@ -31,7 +38,9 @@ jobs:
             -keyalg RSA \
             -keysize 2048 \
             -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US"
+            -dname "CN=VALTE Test,O=VALTE,C=ET"
+      - name: Print Firebase test signing certificate fingerprints
+        run: keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep -E 'SHA1:|SHA256:'
       - name: Build debug APK
         run: |
           chmod +x ./gradlew
