@@ -377,6 +377,7 @@ class ValteViewModel(
 
     fun signOut() {
         inMemoryAuthSession = null
+        authService.signOut()
         repository.setActiveUsername(null)
         _uiState.update {
             it.copy(
