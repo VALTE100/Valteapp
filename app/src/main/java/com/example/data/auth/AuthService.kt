@@ -1,14 +1,20 @@
 package com.example.data.auth
 
-import com.example.data.repository.LocalValteRepository
+import android.content.Context
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialException
+import com.example.R
 import com.example.data.repository.ValteRepository
 import com.example.domain.DemoUser
-import kotlinx.coroutines.delay
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.GoogleAuthProvider
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.tasks.await
 
-/**
- * Toggle to hide all demo indicators ("Demo mode" pill & "Use demo account" button)
- * when preparing a production build.
- */
 const val DEMO_MODE: Boolean = true
 
 sealed class AuthFailure(override val message: String) : Exception(message) {
@@ -17,28 +23,24 @@ sealed class AuthFailure(override val message: String) : Exception(message) {
     data object NoNetwork : AuthFailure("No network connection. Check your internet and try again.")
 }
 
-/**
- * Holds authenticated user profile and optional OAuth token strictly in memory.
- * Tokens are never persisted to SharedPreferences, Room, or plain-text local storage.
- */
 data class AuthSession(
     val user: DemoUser,
     val idTokenInMemory: String? = null
 )
 
-/**
- * Authentication boundary structured so Firebase Authentication (GoogleAuthProvider)
- * or Jetpack Credential Manager / Google Identity Services can replace the default mock
- * by swapping this implementation in a single place with a client ID injected via BuildConfig.
- */
 interface AuthService {
     suspend fun signInWithEmail(username: String, password: String): Result<AuthSession>
     suspend fun signInWithGoogle(): Result<AuthSession>
+    fun signOut()
 }
 
 class DefaultAuthService(
-    private val repository: ValteRepository
+    private val repository: ValteRepository,
+    private val context: Context
 ) : AuthService {
+
+    private val credentialManager by lazy { CredentialManager.create(context.applicationContext) }
+    private val firebaseAuth by lazy { FirebaseAuth.getInstance() }
 
     override suspend fun signInWithEmail(username: String, password: String): Result<AuthSession> {
         return repository.loginDemo(username, password)
@@ -50,31 +52,71 @@ class DefaultAuthService(
             }
     }
 
-    /**
-     * Prototype mock for Google Sign-In: waits 1.2s and signs in the demo branch user.
-     *
-     * To swap with real Google Identity Services / Firebase Auth later:
-     * 1. Configure your OAuth Web Client ID via the Secrets / environment config (never hardcoded).
-     * 2. Request a Google ID token via Credential Manager or Firebase GoogleAuthProvider.
-     * 3. Return AuthSession(user = mappedProfile, idTokenInMemory = idToken) without persisting the token.
-     */
-    override suspend fun signInWithGoogle(): Result<AuthSession> {
-        delay(1200L)
-        return repository.loginDemo(
-            LocalValteRepository.DEMO_USERNAME,
-            LocalValteRepository.DEMO_PASSWORD
-        ).map { user ->
-            AuthSession(
-                user = user,
-                idTokenInMemory = null
-            )
-        }.recoverCatching { err ->
-            val msg = err.message.orEmpty()
-            if (msg.contains("network", ignoreCase = true)) {
-                throw AuthFailure.NoNetwork
-            } else {
-                throw AuthFailure.Cancelled
-            }
+    override suspend fun signInWithGoogle(): Result<AuthSession> = try {
+        val googleOption = GetGoogleIdOption.Builder()
+            .setFilterByAuthorizedAccounts(false)
+            .setServerClientId(context.getString(R.string.default_web_client_id))
+            .setAutoSelectEnabled(false)
+            .build()
+
+        val request = GetCredentialRequest.Builder()
+            .addCredentialOption(googleOption)
+            .build()
+
+        val response = credentialManager.getCredential(
+            context = context,
+            request = request
+        )
+        val credential = response.credential
+        if (credential !is CustomCredential ||
+            credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+        ) {
+            throw AuthFailure.Cancelled
         }
+
+        val googleToken = GoogleIdTokenCredential.createFrom(credential.data)
+        val firebaseCredential = GoogleAuthProvider.getCredential(googleToken.idToken, null)
+        val authResult = firebaseAuth.signInWithCredential(firebaseCredential).await()
+        val firebaseUser = authResult.user
+            ?: throw IllegalStateException("Google sign-in did not return a Firebase user.")
+        val email = firebaseUser.email
+            ?: throw IllegalStateException("Your Google account did not provide an email address.")
+
+        val localUser = repository.loginGoogleUser(
+            email = email,
+            fullName = firebaseUser.displayName?.takeIf { it.isNotBlank() } ?: email.substringBefore("@")
+        ).getOrThrow()
+
+        Result.success(AuthSession(user = localUser))
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: GetCredentialException) {
+        if (error.javaClass.simpleName.contains("Cancellation", ignoreCase = true)) {
+            Result.failure(AuthFailure.Cancelled)
+        } else {
+            Result.failure(
+                IllegalStateException(
+                    "Google account sign-in could not start. Check the Firebase Google provider and Android SHA-1 setup, then try again.",
+                    error
+                )
+            )
+        }
+    } catch (error: Exception) {
+        val message = error.message.orEmpty()
+        if (message.contains("network", ignoreCase = true)) {
+            Result.failure(AuthFailure.NoNetwork)
+        } else {
+            Result.failure(
+                IllegalStateException(
+                    message.ifBlank { "Google sign-in failed. Please try again." },
+                    error
+                )
+            )
+        }
+    }
+
+    override fun signOut() {
+        firebaseAuth.signOut()
+        repository.setActiveUsername(null)
     }
 }
