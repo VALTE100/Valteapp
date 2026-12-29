@@ -10,6 +10,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -71,7 +72,7 @@ private enum class CashCountingStep(
     val quantityColumnLabel: String
 ) {
     BUNDLE(0, "Bundle Cash", "Bundles"),
-    PETTY(1, "Petty Cash", "Qty")
+    PETTY(1, "Petty Cash", "Quantity")
 }
 
 @Suppress("UNUSED_PARAMETER")
@@ -84,7 +85,6 @@ fun CashCountingScreen(
     onUpdatePettyCount: (Long, String) -> Unit,
     onStepPettyCount: (Long, Long) -> Unit,
     onClearCounts: () -> Unit,
-    onLoadSample: () -> Unit,
     onSaveAndContinue: () -> Unit,
     onFeedback: (String) -> Unit = {},
     modifier: Modifier = Modifier
@@ -237,7 +237,6 @@ fun CashCountingScreen(
                     keyboardController?.hide()
                     showPreviewSheet = true
                 },
-                onLoadSample = onLoadSample,
                 onClearCounts = { showClearConfirmDialog = true }
             )
 
@@ -262,63 +261,83 @@ fun CashCountingScreen(
                 ) { step ->
                     when (step) {
                         CashCountingStep.BUNDLE -> {
-                            LazyColumn(
-                                state = bundleListState,
+                            BoxWithConstraints(
                                 modifier = Modifier
-                                    .widthIn(max = 560.dp)
-                                    .fillMaxSize(),
-                                contentPadding = PaddingValues(bottom = 16.dp)
+                                    .widthIn(max = 600.dp)
+                                    .fillMaxSize()
                             ) {
-                                // Index 0: table column headers
-                                item(key = "bundle_columns") {
-                                    CountingColumnHeaderRow(quantityLabel = step.quantityColumnLabel)
+                                // Fill available vertical space comfortably when keyboard is closed
+                                // so the 5 bundle rows act as a true full-screen cash counting table.
+                                val adaptiveBundleRowHeight = if (isKeyboardOpen) {
+                                    58.dp
+                                } else {
+                                    ((maxHeight - 48.dp) / BUNDLE_DENOMINATIONS.size)
+                                        .coerceIn(66.dp, 96.dp)
                                 }
-                                // Indices 1..5: Bundle denomination rows (56dp min height)
-                                itemsIndexed(
-                                    items = BUNDLE_DENOMINATIONS,
-                                    key = { _, denom -> "bundle_${denom.minorValue}" }
-                                ) { idx, denom ->
-                                    val count = state.bundleCounts[denom.minorValue] ?: 0L
-                                    val rowTotal = CashCalculator.bundleTotalMinor(denom.minorValue, count)
-                                    val isLast = idx == BUNDLE_DENOMINATIONS.lastIndex
-                                    val listItemIndex = idx + 1
+                                val adaptiveInputHeight = if (isKeyboardOpen) 48.dp else 54.dp
 
-                                    CountingRowItem(
-                                        denomination = denom,
-                                        count = count,
-                                        rowTotalMinor = rowTotal,
-                                        unitLabel = "bundles",
-                                        maxDigits = 6,
-                                        isLastRow = isLast,
-                                        focusRequester = bundleRequesters[idx],
-                                        onFocused = { focusedBundleItemIndex = listItemIndex },
-                                        onNextOrDone = {
-                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            if (!isLast) {
-                                                focusedBundleItemIndex = listItemIndex + 1
-                                                bundleRequesters[idx + 1].requestFocus()
-                                            } else {
-                                                keyboardController?.hide()
-                                                focusManager.clearFocus()
-                                                focusedBundleItemIndex = null
-                                            }
-                                        },
-                                        onValueChange = { onUpdateBundleCount(denom.minorValue, it) },
-                                        inputTag = "bundle_input_${denom.shortLabel}"
-                                    )
-                                    HorizontalDivider(
-                                        color = CountingTokens.Divider,
-                                        thickness = 1.dp
-                                    )
+                                LazyColumn(
+                                    state = bundleListState,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(bottom = if (isKeyboardOpen) 16.dp else 8.dp)
+                                ) {
+                                    // Index 0: table column headers
+                                    item(key = "bundle_columns") {
+                                        CountingColumnHeaderRow(quantityLabel = step.quantityColumnLabel)
+                                    }
+                                    // Indices 1..5: Bundle denomination rows
+                                    itemsIndexed(
+                                        items = BUNDLE_DENOMINATIONS,
+                                        key = { _, denom -> "bundle_${denom.minorValue}" }
+                                    ) { idx, denom ->
+                                        val count = state.bundleCounts[denom.minorValue] ?: 0L
+                                        val rowTotal = CashCalculator.bundleTotalMinor(denom.minorValue, count)
+                                        val isLast = idx == BUNDLE_DENOMINATIONS.lastIndex
+                                        val listItemIndex = idx + 1
+
+                                        CountingRowItem(
+                                            denomination = denom,
+                                            count = count,
+                                            rowTotalMinor = rowTotal,
+                                            unitLabel = "bundles",
+                                            maxDigits = 6,
+                                            isLastRow = isLast,
+                                            focusRequester = bundleRequesters[idx],
+                                            onFocused = { focusedBundleItemIndex = listItemIndex },
+                                            onNextOrDone = {
+                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                if (!isLast) {
+                                                    focusedBundleItemIndex = listItemIndex + 1
+                                                    bundleRequesters[idx + 1].requestFocus()
+                                                } else {
+                                                    keyboardController?.hide()
+                                                    focusManager.clearFocus()
+                                                    focusedBundleItemIndex = null
+                                                }
+                                            },
+                                            onValueChange = { onUpdateBundleCount(denom.minorValue, it) },
+                                            inputTag = "bundle_input_${denom.shortLabel}",
+                                            rowMinHeight = adaptiveBundleRowHeight,
+                                            inputMinHeight = adaptiveInputHeight,
+                                            alternateBackground = idx % 2 == 1
+                                        )
+                                        HorizontalDivider(
+                                            color = CountingTokens.Divider,
+                                            thickness = 1.dp
+                                        )
+                                    }
                                 }
                             }
                         }
 
                         CashCountingStep.PETTY -> {
+                            val pettyRowHeight = if (isKeyboardOpen) 56.dp else 62.dp
+                            val pettyInputHeight = if (isKeyboardOpen) 48.dp else 50.dp
+
                             LazyColumn(
                                 state = pettyListState,
                                 modifier = Modifier
-                                    .widthIn(max = 560.dp)
+                                    .widthIn(max = 600.dp)
                                     .fillMaxSize(),
                                 contentPadding = PaddingValues(bottom = 16.dp)
                             ) {
@@ -333,7 +352,7 @@ fun CashCountingScreen(
                                         subtotalMinor = birrSubtotalMinor
                                     )
                                 }
-                                // Indices 2..7: BIRR rows (56dp min height)
+                                // Indices 2..7: BIRR rows
                                 itemsIndexed(
                                     items = birrDenominations,
                                     key = { _, denom -> "birr_${denom.minorValue}" }
@@ -362,7 +381,10 @@ fun CashCountingScreen(
                                             pettyRequesters[idx + 1].requestFocus()
                                         },
                                         onValueChange = { onUpdatePettyCount(denom.minorValue, it) },
-                                        inputTag = "petty_input_${denom.shortLabel}"
+                                        inputTag = "petty_input_${denom.shortLabel}",
+                                        rowMinHeight = pettyRowHeight,
+                                        inputMinHeight = pettyInputHeight,
+                                        alternateBackground = idx % 2 == 1
                                     )
                                     HorizontalDivider(
                                         color = CountingTokens.Divider,
@@ -377,7 +399,7 @@ fun CashCountingScreen(
                                         subtotalMinor = santimSubtotalMinor
                                     )
                                 }
-                                // Indices 9..13: SANTIM rows (56dp min height)
+                                // Indices 9..13: SANTIM rows
                                 itemsIndexed(
                                     items = santimDenominations,
                                     key = { _, denom -> "santim_${denom.minorValue}" }
@@ -409,7 +431,10 @@ fun CashCountingScreen(
                                             }
                                         },
                                         onValueChange = { onUpdatePettyCount(denom.minorValue, it) },
-                                        inputTag = "petty_input_${denom.shortLabel}"
+                                        inputTag = "petty_input_${denom.shortLabel}",
+                                        rowMinHeight = pettyRowHeight,
+                                        inputMinHeight = pettyInputHeight,
+                                        alternateBackground = idx % 2 == 1
                                     )
                                     HorizontalDivider(
                                         color = CountingTokens.Divider,

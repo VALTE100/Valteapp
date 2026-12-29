@@ -190,8 +190,7 @@ fun ReconciliationScreen(
                 // 2. Centerpiece Cash Book Preview Card (Bundle, Petty, Total Cash, DR, CR, Ending, Diff + Copy/Share)
                 CashBookPreviewCard(
                     state = state,
-                    onFeedback = onFeedback,
-                    initialExpanded = false
+                    onFeedback = onFeedback
                 )
 
                 Text(

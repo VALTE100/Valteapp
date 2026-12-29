@@ -11,8 +11,28 @@ class CashCalculatorTest {
 
     @Test
     fun section12SampleDataBalancesExactly() {
-        val bundleTotal = CashCalculator.totalBundleCashMinor(CashCalculator.sampleBundleCounts())
-        val pettyTotal = CashCalculator.totalPettyCashMinor(CashCalculator.samplePettyCounts())
+        val bundles = mapOf(
+            200_00L to 5L,
+            100_00L to 3L,
+            50_00L to 3L,
+            10_00L to 0L,
+            5_00L to 0L
+        )
+        val petty = mapOf(
+            200_00L to 200L,
+            100_00L to 80L,
+            50_00L to 40L,
+            10_00L to 0L,
+            5_00L to 0L,
+            1_00L to 0L,
+            50L to 0L,
+            25L to 0L,
+            10L to 0L,
+            5L to 0L,
+            1L to 0L
+        )
+        val bundleTotal = CashCalculator.totalBundleCashMinor(bundles)
+        val pettyTotal = CashCalculator.totalPettyCashMinor(petty)
         val physicalCash = CashCalculator.physicalCashMinor(bundleTotal, pettyTotal)
         val calculatedBalance = CashCalculator.calculatedBalanceMinor(
             previousEndingBalanceMinor = 1_250_000_00L,
@@ -89,5 +109,62 @@ class CashCalculatorTest {
         }.timeInMillis
         assertEquals("2026-12-26", com.example.domain.DateUtils.todayIso(afterMidnightEat))
         assertEquals("2026-12-27", com.example.domain.DateUtils.nextCalendarDayIso("2026-12-26"))
+    }
+
+    @Test
+    fun formatCashBookSlipIncludesAllFourSectionsAndDenominations() {
+        val state = com.example.ui.ValteUiState(
+            branchName = "Main Branch",
+            workingDate = "2026-12-29",
+            previousEndingBalanceMinor = 85_632_80L,
+            bundleCounts = mapOf(
+                200_00L to 2L,
+                100_00L to 1L,
+                50_00L to 0L,
+                10_00L to 0L,
+                5_00L to 0L
+            ),
+            pettyCounts = mapOf(
+                200_00L to 1L,
+                100_00L to 0L,
+                50_00L to 0L,
+                10_00L to 0L,
+                5_00L to 0L,
+                1_00L to 0L,
+                50L to 2L,
+                25L to 0L,
+                10L to 0L,
+                5L to 1L,
+                1L to 3L
+            ),
+            debitMinor = 10_000_00L,
+            creditMinor = 5_000_00L
+        )
+
+        val slip = com.example.ui.components.formatCashBookSlip(state, includeDenominations = true)
+
+        assertTrue(slip.contains("A. BUNDLE CASH"))
+        assertTrue(slip.contains("ETB 200 | 2 | 2,000 | 400,000.00"))
+        assertTrue(slip.contains("ETB 100 | 1 | 1,000 | 100,000.00"))
+        assertTrue(slip.contains("ETB 5 | 0 | 0 | 0.00"))
+        assertTrue(slip.contains("Bundle Cash Subtotal: ETB 500,000.00"))
+
+        assertTrue(slip.contains("B. PETTY CASH"))
+        assertTrue(slip.contains("BIRR"))
+        assertTrue(slip.contains("SANTIM"))
+        assertTrue(slip.contains("ETB 0.50 | 2 | 1.00"))
+        assertTrue(slip.contains("ETB 0.05 | 1 | 0.05"))
+        assertTrue(slip.contains("ETB 0.01 | 3 | 0.03"))
+        assertTrue(slip.contains("Petty Cash Subtotal: ETB 201.08"))
+
+        assertTrue(slip.contains("C. TOTAL PHYSICAL CASH"))
+        assertTrue(slip.contains("Total Physical Cash: ETB 500,201.08"))
+
+        assertTrue(slip.contains("D. CASH BOOK ENTRY"))
+        assertTrue(slip.contains("Previous Ending Balance: ETB 85,632.80"))
+        assertTrue(slip.contains("DR (+ Debit):            ETB 10,000.00"))
+        assertTrue(slip.contains("CR (- Credit):           ETB 5,000.00"))
+        assertTrue(slip.contains("Today Ending Balance:    ETB 90,632.80"))
+        assertTrue(slip.contains("Difference:              +ETB 409,568.28"))
     }
 }

@@ -1,6 +1,6 @@
 {
   "name": "VALTE",
-  "description": "Daily Branch Cash Balance counting, calculation, reconciliation, and history prototype for Ethiopian Birr (ETB).",
+  "description": "Daily Branch Cash Balance counting, calculation, reconciliation, and history for Ethiopian Birr (ETB).",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

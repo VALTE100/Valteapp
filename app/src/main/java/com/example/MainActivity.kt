@@ -9,9 +9,7 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
@@ -32,7 +30,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -64,13 +61,12 @@ class MainActivity : ComponentActivity() {
         val db = ValteDatabase.getInstance(applicationContext)
         val repository = LocalValteRepository(
             context = applicationContext,
-            userDao = db.userAccountDao(),
             recordDao = db.dailyCashRecordDao(),
             auditDao = db.auditTrailDao(),
             workingStateDao = db.workingStateDao(),
             dailyHistoryDao = db.dailyHistoryDao()
         )
-        val authService = com.example.data.auth.DefaultAuthService(repository)
+        val authService = com.example.data.auth.FirebaseAuthService(applicationContext)
         val factory = ValteViewModelFactory(repository, authService)
 
         setContent {
@@ -87,7 +83,6 @@ private fun ValteAppRoot(factory: ValteViewModelFactory) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var hasAnimatedHomeBalance by rememberSaveable { mutableStateOf(false) }
-    val slide16Px = with(LocalDensity.current) { 16.dp.roundToPx() }
     val homeEasing = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
 
     LaunchedEffect(state.feedbackMessage) {
@@ -134,11 +129,16 @@ private fun ValteAppRoot(factory: ValteViewModelFactory) {
                 ValteScreen.Login -> LoginScreen(
                     isBusy = state.isBusy,
                     isGoogleBusy = state.isGoogleBusy,
+                    isPasswordResetBusy = state.isPasswordResetBusy,
                     errorMessage = state.authError,
                     googleErrorMessage = state.googleAuthError,
+                    passwordResetMessage = state.passwordResetMessage,
+                    passwordResetError = state.passwordResetError,
                     loginFailureCount = state.loginFailureCount,
                     onLogin = viewModel::login,
                     onGoogleSignIn = viewModel::signInWithGoogle,
+                    onSendPasswordReset = viewModel::sendPasswordReset,
+                    onClearPasswordReset = viewModel::clearPasswordResetState,
                     onNavigateRegister = { viewModel.navigateTo(ValteScreen.Register) },
                     onClearError = viewModel::clearAuthError,
                     onClearGoogleError = viewModel::clearGoogleAuthError
@@ -172,7 +172,6 @@ private fun ValteAppRoot(factory: ValteViewModelFactory) {
                     onUpdatePettyCount = viewModel::updatePettyCount,
                     onStepPettyCount = viewModel::stepPettyCount,
                     onClearCounts = viewModel::clearCounts,
-                    onLoadSample = viewModel::loadSampleTestData,
                     onSaveAndContinue = viewModel::saveAndGoToCalculation,
                     onFeedback = viewModel::showFeedback
                 )
@@ -220,7 +219,9 @@ private fun ValteAppRoot(factory: ValteViewModelFactory) {
                 ValteScreen.Settings -> SettingsScreen(
                     onBack = viewModel::navigateBack,
                     onOpenDeveloperSupport = { viewModel.navigateTo(ValteScreen.DeveloperSupport) },
-                    onSignOut = viewModel::signOut
+                    onSignOut = viewModel::signOut,
+                    user = state.user,
+                    branchName = state.branchName
                 )
 
                 ValteScreen.DeveloperSupport -> DeveloperSupportScreen(

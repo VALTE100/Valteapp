@@ -1,0 +1,68 @@
+{
+  "project_info": {
+    "project_number": "479704857129",
+    "project_id": "valte-staging",
+    "storage_bucket": "valte-staging.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:479704857129:android:aa7d5f32ba3cd238073a38",
+        "android_client_info": {
+          "package_name": "com.aistudio.valte.kpxmrz"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "479704857129-mojpf4aqblg8603enkjovcooaqpabhis.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBmfsZpBp-NCcZv46_mh0rM0ISckCsu0jk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "479704857129-mojpf4aqblg8603enkjovcooaqpabhis.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:479704857129:android:db42d4e68a3b24a1073a38",
+        "android_client_info": {
+          "package_name": "com.aistudio.valte.kpxmrzy"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "479704857129-mojpf4aqblg8603enkjovcooaqpabhis.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBmfsZpBp-NCcZv46_mh0rM0ISckCsu0jk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "479704857129-mojpf4aqblg8603enkjovcooaqpabhis.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

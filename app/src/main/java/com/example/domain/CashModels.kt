@@ -107,28 +107,6 @@ object CashCalculator {
         return result
     }
 
-    fun sampleBundleCounts(): Map<Long, Long> = mapOf(
-        200_00L to 5L,  // 1,000,000 ETB
-        100_00L to 3L,  //   300,000 ETB
-        50_00L to 3L,   //   150,000 ETB
-        10_00L to 0L,
-        5_00L to 0L
-    ) // Total = 1,450,000 ETB
-
-    fun samplePettyCounts(): Map<Long, Long> = mapOf(
-        200_00L to 200L, // 40,000 ETB
-        100_00L to 80L,  //  8,000 ETB
-        50_00L to 40L,   //  2,000 ETB
-        10_00L to 0L,
-        5_00L to 0L,
-        1_00L to 0L,
-        50L to 0L,
-        25L to 0L,
-        10L to 0L,
-        5L to 0L,
-        1L to 0L
-    ) // Total = 50,000 ETB
-
     fun emptyCounts(denominations: List<CashDenomination>): Map<Long, Long> =
         denominations.associate { it.minorValue to 0L }
 }
@@ -275,10 +253,13 @@ data class AuditTrailEntry(
     val timestamp: Long
 )
 
-data class DemoUser(
-    val username: String,
+data class ValteUser(
+    val uid: String,
+    val email: String,
     val fullName: String,
-    val branchName: String
+    val branchName: String = DEFAULT_BRANCH_NAME,
+    val isEmailVerified: Boolean = false,
+    val provider: String = "email"
 )
 
 /**

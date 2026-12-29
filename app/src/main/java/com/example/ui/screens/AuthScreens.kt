@@ -1,11 +1,11 @@
 package com.example.ui.screens
 
 import android.app.Activity
+import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -33,6 +33,7 @@ import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,7 +43,6 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -57,6 +57,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
@@ -74,8 +75,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import com.example.R
-import com.example.data.auth.DEMO_MODE
-import com.example.data.repository.LocalValteRepository
 import com.example.ui.components.ValteAuthWaveHeader
 import com.example.ui.components.ValteGradientButton
 import com.example.ui.components.ValteSoftBottomWave
@@ -104,41 +103,30 @@ private fun valteTextFieldColors() = OutlinedTextFieldDefaults.colors(
 )
 
 @Composable
-private fun DemoAuthNoticeBanner(modifier: Modifier = Modifier) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = ValteLavenderSurface
-    ) {
-        Text(
-            text = stringResource(R.string.auth_demo_banner),
-            style = MaterialTheme.typography.labelMedium,
-            color = ValtePrimaryPurple,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-        )
-    }
-}
-
-@Composable
 fun LoginScreen(
     isBusy: Boolean,
     isGoogleBusy: Boolean,
+    isPasswordResetBusy: Boolean,
     errorMessage: String?,
     googleErrorMessage: String?,
+    passwordResetMessage: String?,
+    passwordResetError: String?,
     loginFailureCount: Int,
-    onLogin: (username: String, password: String) -> Unit,
-    onGoogleSignIn: () -> Unit,
+    onLogin: (email: String, password: String) -> Unit,
+    onGoogleSignIn: (activityContext: Context) -> Unit,
+    onSendPasswordReset: (email: String) -> Unit,
+    onClearPasswordReset: () -> Unit,
     onNavigateRegister: () -> Unit,
     onClearError: () -> Unit,
     onClearGoogleError: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     // Keep status bar icons crisp white on the purple Login header and restore on leave.
-    val view = androidx.compose.ui.platform.LocalView.current
-    androidx.compose.runtime.DisposableEffect(view) {
-        val window = (view.context as? android.app.Activity)?.window
-        val controller = window?.let { androidx.core.view.WindowCompat.getInsetsController(it, view) }
+    val view = LocalView.current
+    val context = LocalContext.current
+    DisposableEffect(view) {
+        val window = (view.context as? Activity)?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
         val prevLight = controller?.isAppearanceLightStatusBars
         controller?.isAppearanceLightStatusBars = false
         onDispose {
@@ -150,13 +138,14 @@ fun LoginScreen(
 
     val reducedMotion = rememberReducedMotionEnabled()
 
-    var username by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var showForgotDialog by remember { mutableStateOf(false) }
+    var resetEmail by remember { mutableStateOf("") }
 
-    val passwordFocusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
-    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val passwordFocusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
 
     // Single light horizontal shake on failed login attempt (transform-only).
     val shakeOffset = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -175,7 +164,7 @@ fun LoginScreen(
     val anyLoading = isBusy || isGoogleBusy
     val submitLogin: () -> Unit = {
         focusManager.clearFocus()
-        onLogin(username, password)
+        onLogin(email, password)
     }
 
     androidx.compose.foundation.layout.BoxWithConstraints(
@@ -235,81 +224,33 @@ fun LoginScreen(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(if (com.example.data.auth.DEMO_MODE) 14.dp else 24.dp))
+                Spacer(modifier = Modifier.height(24.dp))
 
-                // Demo-only pill & autofill button (hidden completely when DEMO_MODE = false)
-                if (com.example.data.auth.DEMO_MODE) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .loginEntrance(stepIndex = 1, reducedMotion = reducedMotion),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(percent = 50),
-                            color = LoginTokens.Purple600.copy(alpha = 0.10f)
-                        ) {
-                            Text(
-                                text = "Demo mode",
-                                fontFamily = com.example.ui.theme.ValteSansFamily,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 12.sp,
-                                color = LoginTokens.Purple600,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.size(8.dp))
-                        Box(
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .clickable(enabled = !anyLoading) {
-                                    username = LocalValteRepository.DEMO_USERNAME
-                                    password = LocalValteRepository.DEMO_PASSWORD
-                                    onClearError()
-                                    onClearGoogleError()
-                                }
-                                .padding(horizontal = 6.dp, vertical = 4.dp)
-                                .testTag("login_use_demo_button"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "Use demo account",
-                                fontFamily = com.example.ui.theme.ValteSansFamily,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 13.sp,
-                                color = LoginTokens.Purple600
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                }
-
-                // Email / username floating-label input
+                // Real email floating-label input
                 LoginFloatingField(
-                    value = username,
+                    value = email,
                     onValueChange = {
-                        username = it
+                        email = it
                         if (errorMessage != null) onClearError()
                     },
-                    label = "Email or Username",
-                    leadingIcon = Icons.Outlined.PersonOutline,
-                    leadingIconContentDescription = "Email or username",
+                    label = "Email",
+                    leadingIcon = Icons.Outlined.MailOutline,
+                    leadingIconContentDescription = "Email address",
                     testTag = "login_username_input",
                     isError = errorMessage != null,
                     enabled = !anyLoading,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Email,
-                        imeAction = androidx.compose.ui.text.input.ImeAction.Next
+                        imeAction = ImeAction.Next
                     ),
-                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                    keyboardActions = KeyboardActions(
                         onNext = { passwordFocusRequester.requestFocus() }
                     ),
                     modifier = Modifier
-                        .loginEntrance(stepIndex = 2, reducedMotion = reducedMotion)
+                        .loginEntrance(stepIndex = 1, reducedMotion = reducedMotion)
                         .graphicsLayer { translationX = shakeOffset.value }
                         .semantics {
-                            contentType = androidx.compose.ui.autofill.ContentType.Username
+                            contentType = ContentType.EmailAddress
                         }
                 )
 
@@ -362,7 +303,11 @@ fun LoginScreen(
                     contentAlignment = Alignment.CenterEnd
                 ) {
                     TextButton(
-                        onClick = { showForgotDialog = true },
+                        onClick = {
+                            resetEmail = email.trim()
+                            onClearPasswordReset()
+                            showForgotDialog = true
+                        },
                         modifier = Modifier
                             .height(48.dp)
                             .testTag("login_forgot_password_button")
@@ -417,11 +362,11 @@ fun LoginScreen(
                     )
                 }
 
-                // Sign in with Google button (new)
+                // Sign in with Google button (real Credential Manager + Firebase Auth)
                 GoogleSignInButton(
                     isLoading = isGoogleBusy,
                     enabled = !isBusy,
-                    onClick = onGoogleSignIn,
+                    onClick = { onGoogleSignIn(context) },
                     modifier = Modifier.loginEntrance(stepIndex = 7, reducedMotion = reducedMotion),
                     testTag = "login_google_button"
                 )
@@ -470,37 +415,110 @@ fun LoginScreen(
 
     if (showForgotDialog) {
         AlertDialog(
-            onDismissRequest = { showForgotDialog = false },
+            onDismissRequest = {
+                if (!isPasswordResetBusy) {
+                    showForgotDialog = false
+                    onClearPasswordReset()
+                }
+            },
             containerColor = Color.White,
+            shape = RoundedCornerShape(16.dp),
             title = {
                 Text(
-                    text = "Demo Password Reset",
+                    text = "Reset Password",
                     style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
                     color = LoginTokens.TextPrimary
                 )
             },
             text = {
-                Text(
-                    text = "This prototype uses local demo authentication only. Use ${LocalValteRepository.DEMO_USERNAME} with password ${LocalValteRepository.DEMO_PASSWORD}, or register a new local account.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = LoginTokens.TextSecondary
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Enter your registered email address and we will send a password reset link.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = LoginTokens.TextSecondary
+                    )
+                    OutlinedTextField(
+                        value = resetEmail,
+                        onValueChange = {
+                            resetEmail = it
+                            if (passwordResetError != null) onClearPasswordReset()
+                        },
+                        placeholder = { Text("Email address", color = LoginTokens.TextSecondary) },
+                        leadingIcon = {
+                            Icon(Icons.Outlined.MailOutline, contentDescription = "Email")
+                        },
+                        singleLine = true,
+                        enabled = !isPasswordResetBusy,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = valteTextFieldColors(),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Email,
+                            imeAction = ImeAction.Done
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("forgot_password_email_input")
+                    )
+                    if (passwordResetError != null) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = ValteErrorContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = passwordResetError,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = ValteErrorRed,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+                    if (passwordResetMessage != null) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = Color(0xFFE7F6F2),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = passwordResetMessage,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFF0F9F7C),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+                }
             },
             confirmButton = {
                 TextButton(
-                    onClick = {
-                        username = LocalValteRepository.DEMO_USERNAME
-                        password = LocalValteRepository.DEMO_PASSWORD
-                        onClearError()
-                        onClearGoogleError()
-                        showForgotDialog = false
-                    }
+                    enabled = !isPasswordResetBusy,
+                    onClick = { onSendPasswordReset(resetEmail) },
+                    modifier = Modifier.testTag("forgot_password_send_button")
                 ) {
-                    Text("Fill Demo Login", color = LoginTokens.Purple600)
+                    if (isPasswordResetBusy) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = LoginTokens.Purple600
+                        )
+                    } else {
+                        Text(
+                            text = "Send Reset Link",
+                            fontWeight = FontWeight.SemiBold,
+                            color = LoginTokens.Purple600
+                        )
+                    }
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showForgotDialog = false }) {
+                TextButton(
+                    enabled = !isPasswordResetBusy,
+                    onClick = {
+                        showForgotDialog = false
+                        onClearPasswordReset()
+                    }
+                ) {
                     Text("Close", color = LoginTokens.TextSecondary)
                 }
             }
@@ -562,9 +580,7 @@ fun RegisterScreen(
                     color = ValteSecondaryText
                 )
 
-                Spacer(modifier = Modifier.height(14.dp))
-                DemoAuthNoticeBanner()
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(20.dp))
 
                 if (errorMessage != null) {
                     Surface(
@@ -611,14 +627,17 @@ fun RegisterScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("register_username_input"),
-                    placeholder = { Text("Email or Username", color = ValteSecondaryText) },
+                    placeholder = { Text("Email", color = ValteSecondaryText) },
                     leadingIcon = {
-                        Icon(Icons.Outlined.MailOutline, contentDescription = "Email or username")
+                        Icon(Icons.Outlined.MailOutline, contentDescription = "Email")
                     },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
                     colors = valteTextFieldColors(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Email,
+                        imeAction = ImeAction.Next
+                    )
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))

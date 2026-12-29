@@ -1,12 +1,12 @@
 package com.example.ui
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.auth.AuthFailure
 import com.example.data.auth.AuthService
 import com.example.data.auth.AuthSession
-import com.example.data.auth.DefaultAuthService
 import com.example.data.repository.LocalValteRepository
 import com.example.data.repository.ValteRepository
 import com.example.domain.AuditTrailEntry
@@ -16,9 +16,9 @@ import com.example.domain.DEFAULT_BRANCH_NAME
 import com.example.domain.DailyCashRecord
 import com.example.domain.DailyHistoryEntry
 import com.example.domain.DateUtils
-import com.example.domain.DemoUser
 import com.example.domain.EtbFormatter
 import com.example.domain.PETTY_DENOMINATIONS
+import com.example.domain.ValteUser
 import com.example.domain.STATUS_DRAFT
 import com.example.domain.STATUS_FINALIZED
 import com.example.domain.WorkingStateSnapshot
@@ -52,7 +52,7 @@ data class ValteUiState(
     val isReady: Boolean = false,
     val isBusy: Boolean = false,
     val isGoogleBusy: Boolean = false,
-    val user: DemoUser? = null,
+    val user: ValteUser? = null,
     val branchName: String = DEFAULT_BRANCH_NAME,
     val workingDate: String = DateUtils.todayIso(),
     val previousEndingBalanceMinor: Long = LocalValteRepository.DEFAULT_PREVIOUS_BALANCE_MINOR,
@@ -68,6 +68,9 @@ data class ValteUiState(
     val debitError: String? = null,
     val authError: String? = null,
     val googleAuthError: String? = null,
+    val isPasswordResetBusy: Boolean = false,
+    val passwordResetMessage: String? = null,
+    val passwordResetError: String? = null,
     val loginFailureCount: Int = 0,
     val feedbackMessage: String? = null,
     val historyRecords: List<DailyHistoryEntry> = emptyList(),
@@ -112,7 +115,7 @@ data class ValteUiState(
 
 class ValteViewModel(
     private val repository: ValteRepository,
-    private val authService: AuthService = DefaultAuthService(repository)
+    private val authService: AuthService
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ValteUiState())
@@ -132,8 +135,7 @@ class ValteViewModel(
 
     private fun bootstrap() {
         viewModelScope.launch {
-            repository.ensureSeedData()
-            val activeUser = repository.getActiveUser()
+            val activeUser = authService.currentUser()
             val branch = activeUser?.branchName ?: DEFAULT_BRANCH_NAME
             val today = DateUtils.todayIso()
             val storedDate = repository.getActiveWorkingDate()
@@ -275,14 +277,15 @@ class ValteViewModel(
         _uiState.update { it.copy(currentScreen = target, authError = null) }
     }
 
-    fun login(username: String, password: String) {
+    fun login(email: String, password: String) {
         if (_uiState.value.isBusy || _uiState.value.isGoogleBusy) return
         viewModelScope.launch {
             _uiState.update { it.copy(isBusy = true, authError = null, googleAuthError = null) }
-            val result = authService.signInWithEmail(username, password)
+            val result = authService.signInWithEmail(email, password)
             result.onSuccess { session ->
                 inMemoryAuthSession = session
                 val user = session.user
+                repository.setActiveUsername(user.email)
                 val workingDate = repository.getActiveWorkingDate()
                 observeHistory(user.branchName)
                 loadWorkingStateForDate(user.branchName, workingDate)
@@ -307,14 +310,15 @@ class ValteViewModel(
         }
     }
 
-    fun signInWithGoogle() {
+    fun signInWithGoogle(activityContext: Context) {
         if (_uiState.value.isBusy || _uiState.value.isGoogleBusy) return
         viewModelScope.launch {
             _uiState.update { it.copy(isGoogleBusy = true, authError = null, googleAuthError = null) }
-            val result = authService.signInWithGoogle()
+            val result = authService.signInWithGoogle(activityContext)
             result.onSuccess { session ->
                 inMemoryAuthSession = session
                 val user = session.user
+                repository.setActiveUsername(user.email)
                 val workingDate = repository.getActiveWorkingDate()
                 observeHistory(user.branchName)
                 loadWorkingStateForDate(user.branchName, workingDate)
@@ -331,6 +335,8 @@ class ValteViewModel(
                 val message = when (err) {
                     is AuthFailure.NoNetwork -> err.message
                     is AuthFailure.Cancelled -> err.message
+                    is AuthFailure.NoGoogleAccount -> err.message
+                    is AuthFailure.NotConfigured -> err.message
                     else -> err.message ?: AuthFailure.Cancelled.message
                 }
                 _uiState.update {
@@ -343,16 +349,18 @@ class ValteViewModel(
         }
     }
 
-    fun register(fullName: String, username: String, password: String, confirmPassword: String) {
+    fun register(fullName: String, email: String, password: String, confirmPassword: String) {
         if (password != confirmPassword) {
             _uiState.update { it.copy(authError = "Passwords do not match.") }
             return
         }
         viewModelScope.launch {
             _uiState.update { it.copy(isBusy = true, authError = null) }
-            val result = repository.registerDemo(fullName, username, password)
-            result.onSuccess { user ->
-                inMemoryAuthSession = AuthSession(user = user, idTokenInMemory = null)
+            val result = authService.registerWithEmail(fullName, email, password)
+            result.onSuccess { session ->
+                inMemoryAuthSession = session
+                val user = session.user
+                repository.setActiveUsername(user.email)
                 val workingDate = repository.getActiveWorkingDate()
                 observeHistory(user.branchName)
                 loadWorkingStateForDate(user.branchName, workingDate)
@@ -361,6 +369,11 @@ class ValteViewModel(
                         user = user,
                         isBusy = false,
                         authError = null,
+                        feedbackMessage = if (!user.isEmailVerified) {
+                            "Account created. Check ${user.email} for a verification link."
+                        } else {
+                            null
+                        },
                         currentScreen = ValteScreen.Home
                     )
                 }
@@ -375,16 +388,60 @@ class ValteViewModel(
         }
     }
 
-    fun signOut() {
-        inMemoryAuthSession = null
-        repository.setActiveUsername(null)
+    fun sendPasswordReset(email: String) {
+        if (_uiState.value.isPasswordResetBusy) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isPasswordResetBusy = true,
+                    passwordResetError = null,
+                    passwordResetMessage = null
+                )
+            }
+            val result = authService.sendPasswordResetEmail(email)
+            result.onSuccess {
+                _uiState.update {
+                    it.copy(
+                        isPasswordResetBusy = false,
+                        passwordResetError = null,
+                        passwordResetMessage = "Password reset link sent to ${email.trim()}."
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isPasswordResetBusy = false,
+                        passwordResetError = err.message ?: "Could not send password reset email.",
+                        passwordResetMessage = null
+                    )
+                }
+            }
+        }
+    }
+
+    fun clearPasswordResetState() {
         _uiState.update {
             it.copy(
-                user = null,
-                authError = null,
-                googleAuthError = null,
-                currentScreen = ValteScreen.Login
+                isPasswordResetBusy = false,
+                passwordResetError = null,
+                passwordResetMessage = null
             )
+        }
+    }
+
+    fun signOut() {
+        viewModelScope.launch {
+            authService.signOut()
+            inMemoryAuthSession = null
+            repository.setActiveUsername(null)
+            _uiState.update {
+                it.copy(
+                    user = null,
+                    authError = null,
+                    googleAuthError = null,
+                    currentScreen = ValteScreen.Login
+                )
+            }
         }
     }
 
@@ -448,24 +505,6 @@ class ValteViewModel(
                 bundleCounts = CashCalculator.emptyCounts(BUNDLE_DENOMINATIONS),
                 pettyCounts = CashCalculator.emptyCounts(PETTY_DENOMINATIONS),
                 feedbackMessage = "Working counts cleared to zero. History unchanged."
-            )
-        }
-        schedulePersistWorkingState()
-    }
-
-    fun loadSampleTestData() {
-        _uiState.update {
-            it.copy(
-                previousEndingBalanceMinor = 1_250_000_00L,
-                bundleCounts = CashCalculator.sampleBundleCounts(),
-                pettyCounts = CashCalculator.samplePettyCounts(),
-                creditMinor = 250_000_00L,
-                debitMinor = 500_000_00L,
-                creditInput = "250000",
-                debitInput = "500000",
-                creditError = null,
-                debitError = null,
-                feedbackMessage = "Sample test values loaded."
             )
         }
         schedulePersistWorkingState()
@@ -683,7 +722,7 @@ class ValteViewModel(
 
 class ValteViewModelFactory(
     private val repository: ValteRepository,
-    private val authService: AuthService = DefaultAuthService(repository)
+    private val authService: AuthService
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {

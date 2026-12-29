@@ -57,28 +57,40 @@ class ValteRepositoryRobolectricTest {
     private fun createRepository(database: ValteDatabase): LocalValteRepository =
         LocalValteRepository(
             context = context,
-            userDao = database.userAccountDao(),
             recordDao = database.dailyCashRecordDao(),
             auditDao = database.auditTrailDao(),
             workingStateDao = database.workingStateDao(),
             dailyHistoryDao = database.dailyHistoryDao()
         )
 
+    private fun testBundleCounts(): Map<Long, Long> = mapOf(
+        200_00L to 5L,
+        100_00L to 3L,
+        50_00L to 3L,
+        10_00L to 0L,
+        5_00L to 0L
+    )
+
+    private fun testPettyCounts(): Map<Long, Long> = mapOf(
+        200_00L to 200L,
+        100_00L to 80L,
+        50_00L to 40L,
+        10_00L to 0L,
+        5_00L to 0L,
+        1_00L to 0L,
+        50L to 0L,
+        25L to 0L,
+        10L to 0L,
+        5L to 0L,
+        1L to 0L
+    )
+
     @Test
     fun freshInstallDoesNotSeedFakeOperationalRecords() = runBlocking {
-        repo.ensureSeedData()
-        repo.ensureSeedData()
-
-        // Local demo login account remains available
-        val loginResult = repo.loginDemo(
-            LocalValteRepository.DEMO_USERNAME,
-            LocalValteRepository.DEMO_PASSWORD
-        )
-        assertTrue(loginResult.isSuccess)
-
         // Zero fake history or operational cash records are silently inserted
         assertEquals(0, repo.observeDailyHistory(DEFAULT_BRANCH_NAME).first().size)
         assertEquals(0, repo.observeRecords(DEFAULT_BRANCH_NAME).first().size)
+        assertEquals(0L, repo.loadWorkingState(DEFAULT_BRANCH_NAME).previousEndingBalanceMinor)
 
         // Default working date uses Africa/Addis_Ababa today
         assertEquals(DateUtils.todayIso(), repo.getActiveWorkingDate())
@@ -86,8 +98,8 @@ class ValteRepositoryRobolectricTest {
 
     @Test
     fun workingTablePersistsAcrossAppCloseAndPhoneRestart() = runBlocking {
-        val bundles = CashCalculator.sampleBundleCounts() // 1,450,000
-        val petty = CashCalculator.samplePettyCounts()      //    50,000
+        val bundles = testBundleCounts() // 1,450,000
+        val petty = testPettyCounts()      //    50,000
         repo.saveWorkingState(
             WorkingStateSnapshot(
                 branchName = DEFAULT_BRANCH_NAME,
@@ -116,8 +128,8 @@ class ValteRepositoryRobolectricTest {
 
     @Test
     fun savingAndUpdatingHistoryNeverClearsWorkingTableOrAltersPriorDate() = runBlocking {
-        val initialBundles = CashCalculator.sampleBundleCounts()
-        val initialPetty = CashCalculator.samplePettyCounts()
+        val initialBundles = testBundleCounts()
+        val initialPetty = testPettyCounts()
         repo.saveWorkingState(
             WorkingStateSnapshot(
                 branchName = DEFAULT_BRANCH_NAME,
@@ -246,8 +258,8 @@ class ValteRepositoryRobolectricTest {
                     db.execSQL(
                         "CREATE INDEX `index_audit_trail_branchName_businessDate` ON `audit_trail` (`branchName`, `businessDate`)"
                     )
-                    val bundleCsv = CashCalculator.encodeCounts(CashCalculator.sampleBundleCounts())
-                    val pettyCsv = CashCalculator.encodeCounts(CashCalculator.samplePettyCounts())
+                    val bundleCsv = CashCalculator.encodeCounts(testBundleCounts())
+                    val pettyCsv = CashCalculator.encodeCounts(testPettyCounts())
                     db.execSQL(
                         """
                         INSERT INTO `daily_cash_records` (
@@ -283,8 +295,8 @@ class ValteRepositoryRobolectricTest {
         try {
             val migratedRepo = createRepository(migratedDb)
             val working = migratedRepo.loadWorkingState(DEFAULT_BRANCH_NAME)
-            assertEquals(CashCalculator.sampleBundleCounts(), working.bundleCounts)
-            assertEquals(CashCalculator.samplePettyCounts(), working.pettyCounts)
+            assertEquals(testBundleCounts(), working.bundleCounts)
+            assertEquals(testPettyCounts(), working.pettyCounts)
             assertEquals(1_250_000_00L, working.previousEndingBalanceMinor)
             assertEquals(250_000_00L, working.creditMinor)
             assertEquals(500_000_00L, working.debitMinor)

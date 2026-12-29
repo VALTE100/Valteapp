@@ -2,14 +2,13 @@ package com.example.data.repository
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import com.example.data.local.AuditTrailDao
 import com.example.data.local.AuditTrailEntity
 import com.example.data.local.DailyCashRecordDao
 import com.example.data.local.DailyCashRecordEntity
 import com.example.data.local.DailyHistoryDao
 import com.example.data.local.DailyHistoryEntity
-import com.example.data.local.UserAccountDao
-import com.example.data.local.UserAccountEntity
 import com.example.data.local.WorkingStateDao
 import com.example.data.local.WorkingStateEntity
 import com.example.domain.AuditTrailEntry
@@ -19,7 +18,6 @@ import com.example.domain.DEFAULT_BRANCH_NAME
 import com.example.domain.DailyCashRecord
 import com.example.domain.DailyHistoryEntry
 import com.example.domain.DateUtils
-import com.example.domain.DemoUser
 import com.example.domain.EtbFormatter
 import com.example.domain.PETTY_DENOMINATIONS
 import com.example.domain.STATUS_DRAFT
@@ -27,9 +25,6 @@ import com.example.domain.STATUS_FINALIZED
 import com.example.domain.WorkingStateSnapshot
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import android.util.Base64
-import java.security.MessageDigest
-import java.security.SecureRandom
 
 /**
  * Clean repository abstraction designed so local Room persistence
@@ -42,15 +37,6 @@ interface ValteRepository {
     fun setActiveUsername(username: String?)
     fun getActiveWorkingDate(): String
     fun setActiveWorkingDate(isoDate: String)
-
-    suspend fun ensureSeedData()
-    suspend fun getActiveUser(): DemoUser?
-    suspend fun loginDemo(username: String, password: String): Result<DemoUser>
-    suspend fun registerDemo(
-        fullName: String,
-        username: String,
-        password: String
-    ): Result<DemoUser>
 
     // Independent persistent working table
     suspend fun loadWorkingState(branchName: String = DEFAULT_BRANCH_NAME): WorkingStateSnapshot
@@ -96,7 +82,6 @@ interface ValteRepository {
 
 class LocalValteRepository(
     context: Context,
-    private val userDao: UserAccountDao,
     private val recordDao: DailyCashRecordDao,
     private val auditDao: AuditTrailDao,
     private val workingStateDao: WorkingStateDao,
@@ -109,97 +94,26 @@ class LocalValteRepository(
     override fun hasSeenOnboarding(): Boolean = prefs.getBoolean(KEY_ONBOARDING_SEEN, false)
 
     override fun markOnboardingSeen() {
-        prefs.edit().putBoolean(KEY_ONBOARDING_SEEN, true).apply()
+        prefs.edit { putBoolean(KEY_ONBOARDING_SEEN, true) }
     }
 
     override fun getActiveUsername(): String? = prefs.getString(KEY_ACTIVE_USER, null)
 
     override fun setActiveUsername(username: String?) {
-        prefs.edit().apply {
+        prefs.edit {
             if (username == null) remove(KEY_ACTIVE_USER) else putString(KEY_ACTIVE_USER, username)
-        }.apply()
+        }
     }
 
     override fun getActiveWorkingDate(): String {
         val today = DateUtils.todayIso()
         val stored = prefs.getString(KEY_WORKING_DATE, null)
-        // Never remain stuck on a missing date or the old hardcoded prototype date.
+        // Never remain stuck on a missing date or stale blank value.
         return if (stored.isNullOrBlank()) today else stored
     }
 
     override fun setActiveWorkingDate(isoDate: String) {
-        prefs.edit().putString(KEY_WORKING_DATE, isoDate).apply()
-    }
-
-    override suspend fun ensureSeedData() {
-        // Keep demo login account available so existing local authentication continues to work.
-        // Operational cash records and history are NEVER silently seeded with fake numbers.
-        if (userDao.countUsers() == 0) {
-            val (salt, hash) = hashPassword("valte2026")
-            userDao.insertUser(
-                UserAccountEntity(
-                    username = DEMO_USERNAME,
-                    fullName = "Branch Officer",
-                    passwordSalt = salt,
-                    passwordHash = hash,
-                    branchName = DEFAULT_BRANCH_NAME,
-                    createdAt = System.currentTimeMillis()
-                )
-            )
-        }
-    }
-
-    override suspend fun getActiveUser(): DemoUser? {
-        val username = getActiveUsername() ?: return null
-        val entity = userDao.findByUsername(username) ?: return null
-        return DemoUser(entity.username, entity.fullName, entity.branchName)
-    }
-
-    override suspend fun loginDemo(username: String, password: String): Result<DemoUser> {
-        val trimmed = username.trim()
-        if (trimmed.isEmpty() || password.isEmpty()) {
-            return Result.failure(IllegalArgumentException("Enter both username and password."))
-        }
-        val entity = userDao.findByUsername(trimmed)
-            ?: return Result.failure(IllegalArgumentException("Account not found in local demo store."))
-        if (!verifyPassword(password, entity.passwordSalt, entity.passwordHash)) {
-            return Result.failure(IllegalArgumentException("Incorrect password."))
-        }
-        setActiveUsername(entity.username)
-        return Result.success(DemoUser(entity.username, entity.fullName, entity.branchName))
-    }
-
-    override suspend fun registerDemo(
-        fullName: String,
-        username: String,
-        password: String
-    ): Result<DemoUser> {
-        val cleanName = fullName.trim()
-        val cleanUser = username.trim()
-        if (cleanName.length < 2) {
-            return Result.failure(IllegalArgumentException("Enter your full name."))
-        }
-        if (cleanUser.length < 3) {
-            return Result.failure(IllegalArgumentException("Username or email must be at least 3 characters."))
-        }
-        if (password.length < 6) {
-            return Result.failure(IllegalArgumentException("Password must be at least 6 characters."))
-        }
-        if (userDao.findByUsername(cleanUser) != null) {
-            return Result.failure(IllegalArgumentException("An account with this username already exists."))
-        }
-        val (salt, hash) = hashPassword(password)
-        val entity = UserAccountEntity(
-            username = cleanUser,
-            fullName = cleanName,
-            passwordSalt = salt,
-            passwordHash = hash,
-            branchName = DEFAULT_BRANCH_NAME,
-            createdAt = System.currentTimeMillis()
-        )
-        userDao.insertUser(entity)
-        setActiveUsername(entity.username)
-        return Result.success(DemoUser(entity.username, entity.fullName, entity.branchName))
+        prefs.edit { putString(KEY_WORKING_DATE, isoDate) }
     }
 
     override suspend fun loadWorkingState(branchName: String): WorkingStateSnapshot {
@@ -418,23 +332,6 @@ class LocalValteRepository(
         return Result.success(savedEntity.toDomain())
     }
 
-    private fun hashPassword(password: String): Pair<String, String> {
-        val saltBytes = ByteArray(16)
-        SecureRandom().nextBytes(saltBytes)
-        val salt = Base64.encodeToString(saltBytes, Base64.NO_WRAP)
-        val digest = MessageDigest.getInstance("SHA-256")
-            .digest("$salt:$password".toByteArray(Charsets.UTF_8))
-        val hash = Base64.encodeToString(digest, Base64.NO_WRAP)
-        return salt to hash
-    }
-
-    private fun verifyPassword(password: String, salt: String, expectedHash: String): Boolean {
-        val digest = MessageDigest.getInstance("SHA-256")
-            .digest("$salt:$password".toByteArray(Charsets.UTF_8))
-        val actualHash = Base64.encodeToString(digest, Base64.NO_WRAP)
-        return MessageDigest.isEqual(actualHash.toByteArray(), expectedHash.toByteArray())
-    }
-
     private fun DailyCashRecordEntity.toDomain(): DailyCashRecord = DailyCashRecord(
         id = id,
         branchName = branchName,
@@ -498,8 +395,6 @@ class LocalValteRepository(
     )
 
     companion object {
-        const val DEMO_USERNAME = "demo@valte.local"
-        const val DEMO_PASSWORD = "valte2026"
         const val DEFAULT_PREVIOUS_BALANCE_MINOR = 0L
 
         private const val KEY_ONBOARDING_SEEN = "onboarding_seen"
