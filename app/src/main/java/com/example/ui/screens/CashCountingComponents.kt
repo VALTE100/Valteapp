@@ -77,14 +77,17 @@ import com.example.ui.theme.ValteSansFamily
 
 internal object CountingTokens {
     val Primary = Color(0xFF6D28D9)
-    val PrimaryTint = Color(0xFFF5F2FF)
+    val PrimaryTint = Color(0xFFF6F2FF)
+    val Canvas = Color(0xFFF7F7FA)
     val Background = Color(0xFFFFFFFF)
     val RowAlt = Color(0xFFFAFAFC)
-    val SurfaceMuted = Color(0xFFF4F4F7)
-    val Divider = Color(0xFFE5E7EB)
-    val InputBorder = Color(0xFFD1D5DB)
-    val TextPrimary = Color(0xFF141620)
+    val SurfaceMuted = Color(0xFFF5F5F8)
+    val Divider = Color(0xFFE8E8EF)
+    val GroupDivider = Color(0xFFD7D0EA)
+    val InputBorder = Color(0xFFD4D6E0)
+    val TextPrimary = Color(0xFF161822)
     val TextSecondary = Color(0xFF5F6475)
+    val TextMuted = Color(0xFF8C91A1)
     val Danger = Color(0xFFD93843)
 }
 
@@ -93,14 +96,14 @@ internal fun sanitizeCountingDigits(raw: String, maxDigits: Int): String =
         .trimStart('0')
         .take(maxDigits)
 
-// Consistent proportional column weights across header and rows for crisp alignment on every phone width.
-private const val NOTE_COL_WEIGHT = 0.29f
-private const val QTY_COL_WEIGHT = 0.31f
-private const val AMOUNT_COL_WEIGHT = 0.40f
+// Consistent proportional column weights shared across Bundle Cash and Petty Cash.
+private const val NOTE_COL_WEIGHT = 0.28f
+private const val QTY_COL_WEIGHT = 0.30f
+private const val AMOUNT_COL_WEIGHT = 0.42f
 
 /**
- * Compact flat solid deep-purple (#6D28D9) app bar with back arrow, title,
- * step subtitle, Preview & Copy button, overflow menu, and a slim 2dp progress bar.
+ * Compact flat banking app bar (#6D28D9) with back arrow, title, step indicator,
+ * Preview & Copy icon, overflow menu, and a 2dp progress track.
  */
 @Composable
 internal fun CountingAppBar(
@@ -124,7 +127,7 @@ internal fun CountingAppBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 54.dp)
+                .heightIn(min = 50.dp)
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -142,15 +145,15 @@ internal fun CountingAppBar(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = 4.dp),
+                    .padding(horizontal = 2.dp),
                 verticalArrangement = Arrangement.Center
             ) {
                 Text(
                     text = title,
                     fontFamily = ValteSansFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 19.sp,
-                    lineHeight = 23.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 17.5.sp,
+                    lineHeight = 20.sp,
                     color = Color.White,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -159,9 +162,9 @@ internal fun CountingAppBar(
                     text = "Step ${stepIndex + 1} of 2",
                     fontFamily = ValteSansFamily,
                     fontWeight = FontWeight.Medium,
-                    fontSize = 12.sp,
-                    lineHeight = 15.sp,
-                    color = Color.White.copy(alpha = 0.85f),
+                    fontSize = 11.sp,
+                    lineHeight = 13.sp,
+                    color = Color.White.copy(alpha = 0.84f),
                     maxLines = 1
                 )
             }
@@ -229,7 +232,7 @@ internal fun CountingAppBar(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(2.5.dp)
+                .height(2.dp)
                 .background(Color.White.copy(alpha = 0.24f))
         ) {
             Box(
@@ -243,64 +246,92 @@ internal fun CountingAppBar(
 }
 
 /**
- * Slim single banking info strip below the header ("Main Branch · Dec 29, 2026"
- * plus " · 1 bundle = 1,000 notes" on Bundle Cash).
+ * Slim banking context strip directly under the app bar.
+ * Displays branch/date on the left and optional compact summary metric on the right
+ * (e.g., inline Birr/Santim subtotals on Petty Cash so no vertical space is wasted).
  */
 @Composable
 internal fun CountingInfoLine(
-    text: String,
-    modifier: Modifier = Modifier
+    leftText: String,
+    modifier: Modifier = Modifier,
+    rightText: String? = null
 ) {
     Column(
         modifier = modifier
             .fillMaxWidth()
             .background(CountingTokens.SurfaceMuted)
     ) {
-        Text(
-            text = text,
-            fontFamily = ValteSansFamily,
-            fontWeight = FontWeight.Medium,
-            fontSize = 12.5.sp,
-            lineHeight = 16.sp,
-            color = CountingTokens.TextSecondary,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 9.dp)
-        )
+                .heightIn(min = 28.dp)
+                .padding(horizontal = 16.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = leftText,
+                fontFamily = ValteSansFamily,
+                fontWeight = FontWeight.Medium,
+                fontSize = 11.sp,
+                lineHeight = 14.sp,
+                color = CountingTokens.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            if (!rightText.isNullOrBlank()) {
+                Text(
+                    text = rightText,
+                    fontFamily = ValteSansFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 10.5.sp,
+                    lineHeight = 13.sp,
+                    color = CountingTokens.TextSecondary,
+                    style = TextStyle(fontFeatureSettings = "tnum"),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 8.dp)
+                )
+            }
+        }
         HorizontalDivider(color = CountingTokens.Divider, thickness = 1.dp)
     }
 }
 
 /**
- * Full-width proportional table column headers: Note | Bundles (or Quantity) | Amount (ETB).
+ * Compact proportional column header shared across Bundle Cash and Petty Cash.
  */
 @Composable
 internal fun CountingColumnHeaderRow(
+    denominationLabel: String,
     quantityLabel: String,
+    amountLabel: String,
     modifier: Modifier = Modifier
 ) {
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(CountingTokens.Background)
+            .background(CountingTokens.RowAlt)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 38.dp)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .height(30.dp)
+                .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                text = "Note",
+                text = denominationLabel,
                 fontFamily = ValteSansFamily,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 12.sp,
+                fontSize = 11.sp,
+                letterSpacing = 0.2.sp,
                 color = CountingTokens.TextSecondary,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(NOTE_COL_WEIGHT)
             )
@@ -308,18 +339,21 @@ internal fun CountingColumnHeaderRow(
                 text = quantityLabel,
                 fontFamily = ValteSansFamily,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 12.sp,
+                fontSize = 11.sp,
+                letterSpacing = 0.2.sp,
                 color = CountingTokens.TextSecondary,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(QTY_COL_WEIGHT)
             )
             Text(
-                text = "Amount (ETB)",
+                text = amountLabel,
                 fontFamily = ValteSansFamily,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 12.sp,
+                fontSize = 11.sp,
+                letterSpacing = 0.2.sp,
                 color = CountingTokens.TextSecondary,
                 textAlign = TextAlign.End,
                 maxLines = 1,
@@ -333,56 +367,11 @@ internal fun CountingColumnHeaderRow(
 }
 
 /**
- * Subtle section header for Petty Cash ("BIRR" / "SANTIM") with live right-aligned subtotal.
- */
-@Composable
-internal fun PettyGroupInlineHeader(
-    title: String,
-    subtotalMinor: Long,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(CountingTokens.SurfaceMuted)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 34.dp)
-                .padding(horizontal = 16.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = title,
-                fontFamily = ValteSansFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 11.5.sp,
-                letterSpacing = 0.8.sp,
-                color = CountingTokens.TextSecondary,
-                maxLines = 1
-            )
-            SmoothEtbText(
-                minorUnits = subtotalMinor,
-                fontSize = 13.sp,
-                currencyColor = CountingTokens.TextSecondary,
-                amountColor = CountingTokens.TextPrimary,
-                fontWeight = FontWeight.SemiBold,
-                durationMillis = 200
-            )
-        }
-        HorizontalDivider(color = CountingTokens.Divider, thickness = 1.dp)
-    }
-}
-
-/**
- * Full-width banking-standard cash counting row shared across Bundle Cash and Petty Cash.
- * - Proportional columns fill the entire screen width with exact alignment.
- * - Crisp spaced label: "ETB 200" (small muted ETB + bold charcoal tabular numeral).
- * - Comfortable 48-52dp input box with 10dp corners; completely blank when zero.
- * - Subtle focused tint + 2dp purple border for unmistakable active-row clarity.
- * - Right-aligned tabular amount that auto-sizes slightly for very large totals and never wraps.
+ * Compact, high-precision banking denomination row shared across Bundle Cash and Petty Cash.
+ * - Left:   "200 ETB" / "0.50 ETB" (crisp tabular numeral + muted ETB suffix).
+ * - Middle: Centered whole-number input, blank when zero, neutral border when unfocused,
+ *           subtle purple border + row tint strictly when focused.
+ * - Right:  Right-aligned tabular auto-calculated amount that never wraps.
  */
 @Composable
 internal fun CountingRowItem(
@@ -398,8 +387,8 @@ internal fun CountingRowItem(
     onValueChange: (String) -> Unit,
     inputTag: String,
     modifier: Modifier = Modifier,
-    rowMinHeight: Dp = 60.dp,
-    inputMinHeight: Dp = 48.dp,
+    inputHeight: Dp = 36.dp,
+    compactMode: Boolean = false,
     alternateBackground: Boolean = false
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -429,12 +418,17 @@ internal fun CountingRowItem(
     val fontScale = LocalDensity.current.fontScale
     val rowTotalText = EtbFormatter.format(rowTotalMinor, includeCurrency = false)
 
+    val denomSp = if (compactMode) 14.sp else 15.sp
+    val etbSp = if (compactMode) 9.5.sp else 10.5.sp
+    val inputSp = if (compactMode) 14.5.sp else 16.sp
+
     val amountFontSize = when {
-        rowTotalText.length >= 15 -> 12.5.sp
-        rowTotalText.length >= 13 && fontScale > 1.15f -> 13.sp
-        rowTotalText.length >= 13 -> 14.5.sp
-        rowTotalText.length >= 11 && fontScale > 1.2f -> 14.sp
-        else -> 16.sp
+        rowTotalText.length >= 15 -> 11.sp
+        rowTotalText.length >= 13 && fontScale > 1.15f -> 11.5.sp
+        rowTotalText.length >= 13 -> 12.5.sp
+        rowTotalText.length >= 11 && fontScale > 1.15f -> 12.5.sp
+        compactMode -> 13.5.sp
+        else -> 14.5.sp
     }
 
     val rowBg = when {
@@ -446,7 +440,6 @@ internal fun CountingRowItem(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = rowMinHeight)
             .background(rowBg)
             .clickable(
                 role = Role.Button,
@@ -455,57 +448,54 @@ internal fun CountingRowItem(
             ) {
                 focusRequester.requestFocus()
             }
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .padding(horizontal = 16.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Left column: clean ETB + denomination label
+        // Left: Denomination ("200 ETB", "0.50 ETB")
         Text(
             text = buildAnnotatedString {
                 withStyle(
                     SpanStyle(
                         fontFamily = ValteSansFamily,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 11.5.sp,
-                        color = CountingTokens.TextSecondary
-                    )
-                ) {
-                    append("ETB ")
-                }
-                withStyle(
-                    SpanStyle(
-                        fontFamily = ValteSansFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 19.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = denomSp,
                         color = CountingTokens.TextPrimary,
                         fontFeatureSettings = "tnum"
                     )
                 ) {
                     append(denomNumber)
                 }
+                withStyle(
+                    SpanStyle(
+                        fontFamily = ValteSansFamily,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = etbSp,
+                        color = CountingTokens.TextMuted
+                    )
+                ) {
+                    append(" ETB")
+                }
             },
             maxLines = 1,
             softWrap = false,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(NOTE_COL_WEIGHT)
         )
 
-        // Center column: large crisp numeric input filling column evenly (blank when zero)
+        // Middle: Compact, crisp, consistent-width numeric input box
         Box(
             modifier = Modifier
                 .weight(QTY_COL_WEIGHT)
-                .heightIn(min = inputMinHeight)
-                .clip(RoundedCornerShape(10.dp))
+                .height(inputHeight)
+                .clip(RoundedCornerShape(8.dp))
                 .background(CountingTokens.Background)
                 .border(
-                    width = if (isFocused) 2.dp else 1.dp,
-                    color = when {
-                        isFocused -> CountingTokens.Primary
-                        count > 0L -> CountingTokens.Primary.copy(alpha = 0.35f)
-                        else -> CountingTokens.InputBorder
-                    },
-                    shape = RoundedCornerShape(10.dp)
+                    width = if (isFocused) 1.5.dp else 1.dp,
+                    color = if (isFocused) CountingTokens.Primary else CountingTokens.InputBorder,
+                    shape = RoundedCornerShape(8.dp)
                 )
-                .padding(horizontal = 8.dp),
+                .padding(horizontal = 6.dp),
             contentAlignment = Alignment.Center
         ) {
             BasicTextField(
@@ -539,8 +529,8 @@ internal fun CountingRowItem(
                 cursorBrush = SolidColor(CountingTokens.Primary),
                 textStyle = TextStyle(
                     fontFamily = ValteSansFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 20.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = inputSp,
                     color = CountingTokens.TextPrimary,
                     textAlign = TextAlign.Center,
                     fontFeatureSettings = "tnum"
@@ -557,14 +547,14 @@ internal fun CountingRowItem(
             )
         }
 
-        // Right column: flexible right-aligned smooth tabular amount, never wraps
+        // Right: Auto-calculated amount aligned flush right
         SmoothEtbText(
             minorUnits = rowTotalMinor,
             fontSize = amountFontSize,
-            amountColor = if (rowTotalMinor > 0L) CountingTokens.TextPrimary else CountingTokens.TextSecondary,
-            fontWeight = if (rowTotalMinor > 0L) FontWeight.SemiBold else FontWeight.Medium,
+            amountColor = if (rowTotalMinor > 0L) CountingTokens.TextPrimary else CountingTokens.TextMuted,
+            fontWeight = if (rowTotalMinor > 0L) FontWeight.SemiBold else FontWeight.Normal,
             showCurrency = false,
-            durationMillis = 180,
+            durationMillis = 160,
             textAlign = TextAlign.End,
             modifier = Modifier.weight(AMOUNT_COL_WEIGHT)
         )
@@ -572,9 +562,9 @@ internal fun CountingRowItem(
 }
 
 /**
- * Keyboard-aware fixed flat banking bottom bar.
- * - Keyboard open: slim 40dp strip showing ONLY the live total.
- * - Keyboard closed: live total + fixed deep purple primary button.
+ * Keyboard-aware fixed flat banking bottom summary bar.
+ * - Keyboard open: slim 40dp strip showing only the live total so rows stay unobstructed.
+ * - Keyboard closed: live total + primary action button.
  */
 @Composable
 internal fun CountingBottomBar(
@@ -613,7 +603,7 @@ internal fun CountingBottomBar(
                     text = totalLabel,
                     fontFamily = ValteSansFamily,
                     fontWeight = FontWeight.Medium,
-                    fontSize = 12.5.sp,
+                    fontSize = 12.sp,
                     color = CountingTokens.TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -621,28 +611,28 @@ internal fun CountingBottomBar(
                 )
                 SmoothEtbText(
                     minorUnits = totalMinor,
-                    fontSize = if (formattedNumber.length >= 13 && fontScale > 1.15f) 13.5.sp else 15.5.sp,
+                    fontSize = if (formattedNumber.length >= 13 && fontScale > 1.15f) 13.sp else 15.sp,
                     currencyColor = CountingTokens.TextSecondary,
                     amountColor = CountingTokens.TextPrimary,
                     fontWeight = FontWeight.Bold,
-                    durationMillis = 240,
+                    durationMillis = 220,
                     modifier = Modifier.testTag(totalTestTag)
                 )
             }
         } else {
             val totalFontSize = when {
-                formattedNumber.length >= 14 -> 15.5.sp
-                formattedNumber.length >= 12 && fontScale > 1.15f -> 15.5.sp
-                formattedNumber.length >= 12 -> 17.5.sp
-                fontScale > 1.2f -> 17.5.sp
-                else -> 19.5.sp
+                formattedNumber.length >= 14 -> 14.5.sp
+                formattedNumber.length >= 12 && fontScale > 1.15f -> 14.5.sp
+                formattedNumber.length >= 12 -> 16.5.sp
+                fontScale > 1.2f -> 16.5.sp
+                else -> 18.5.sp
             }
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 72.dp)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .heightIn(min = 64.dp)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -656,8 +646,8 @@ internal fun CountingBottomBar(
                         text = totalLabel,
                         fontFamily = ValteSansFamily,
                         fontWeight = FontWeight.Medium,
-                        fontSize = 12.sp,
-                        lineHeight = 15.sp,
+                        fontSize = 11.5.sp,
+                        lineHeight = 14.sp,
                         color = CountingTokens.TextSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -668,14 +658,14 @@ internal fun CountingBottomBar(
                         currencyColor = CountingTokens.TextSecondary,
                         amountColor = CountingTokens.TextPrimary,
                         fontWeight = FontWeight.Bold,
-                        durationMillis = 240,
+                        durationMillis = 220,
                         modifier = Modifier.testTag(totalTestTag)
                     )
                 }
 
                 Box(
                     modifier = Modifier
-                        .heightIn(min = 50.dp)
+                        .heightIn(min = 48.dp)
                         .widthIn(min = 132.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(
@@ -689,7 +679,7 @@ internal fun CountingBottomBar(
                             indication = ripple(color = Color.White),
                             onClick = onButtonClick
                         )
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
                         .testTag(buttonTestTag),
                     contentAlignment = Alignment.Center
                 ) {
@@ -701,7 +691,7 @@ internal fun CountingBottomBar(
                             text = if (isLoading) "Saving..." else buttonText,
                             fontFamily = ValteSansFamily,
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.5.sp,
+                            fontSize = 14.sp,
                             color = Color.White,
                             maxLines = 1,
                             softWrap = false

@@ -12,6 +12,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,6 +22,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -48,11 +50,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -99,6 +99,7 @@ import com.example.domain.DateUtils
 import com.example.domain.EtbFormatter
 import com.example.ui.ValteUiState
 import com.example.ui.components.CashBookPreviewSheet
+import com.example.ui.components.EditPreviousBalanceDialog
 import com.example.ui.components.SmoothEtbText
 import com.example.ui.components.ValteCurvedHeader
 import com.example.ui.theme.ValteSansFamily
@@ -118,18 +119,23 @@ private const val DR_SIGN: Long = +1L
 
 private object CalcTokens {
     val Purple = Color(0xFF6D28D9)
-    val PurpleTint = Color(0xFFF3EEFD)
+    val PurpleHighlightBg = Color(0xFFF4F0FD)
+    val PurpleHighlightBorder = Color(0xFFDDD3F8)
+    val ClearChipBg = Color(0xFFF1F1F6)
 
-    val Background = Color(0xFFFFFFFF)
-    val Divider = Color(0xFFE5E7EB)
-    val InputBorder = Color(0xFFD1D5DB)
+    val Canvas = Color(0xFFF7F7FA)
+    val Surface = Color(0xFFFFFFFF)
+    val Border = Color(0xFFE6E6EE)
+    val Divider = Color(0xFFECECF2)
+    val InputBorder = Color(0xFFD4D6E0)
 
     val TextPrimary = Color(0xFF161822)
     val TextSecondary = Color(0xFF5F6475)
-    val Placeholder = Color(0xFF9AA3B5)
+    val Placeholder = Color(0xFF9AA0B0)
 
     val Red = Color(0xFFD93843)
     val RedLight = Color(0xFFFDEEEF)
+    val RedBorder = Color(0xFFF2C6C9)
 
     val StateEasing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
 }
@@ -279,11 +285,11 @@ private fun rememberCalcReducedMotion(): Boolean {
 }
 
 /**
- * Simple, banking-standard Daily Calculation screen:
- *   Previous Ending Balance
- *   DR (Debit)   -> adds to the previous ending balance
- *   CR (Credit)  -> subtracts from the previous ending balance
- *   Today Ending Balance = Previous Ending Balance + DR - CR
+ * Clean banking-standard Daily Calculation screen:
+ *   A. Previous Ending Balance (editable via EditPreviousBalanceDialog)
+ *   B. DR (Debit)
+ *   C. CR (Credit)
+ *   D. Today Ending Balance = Previous Ending Balance + DR - CR
  */
 @Composable
 fun DailyCalculationScreen(
@@ -298,7 +304,6 @@ fun DailyCalculationScreen(
 ) {
     BackHandler(onBack = onBack)
 
-    // Keep white status bar icons over the solid #6D28D9 header.
     val view = LocalView.current
     DisposableEffect(view) {
         val window = (view.context as? Activity)?.window
@@ -318,7 +323,6 @@ fun DailyCalculationScreen(
     val continueFocusRequester = remember { FocusRequester() }
     var showEditPrevDialog by remember { mutableStateOf(false) }
     var showPreviewSheet by remember { mutableStateOf(false) }
-    var prevDialogField by remember { mutableStateOf(TextFieldValue("")) }
 
     var crField by remember {
         val raw = CurrencyInputFormatter.toRawPlain(state.creditMinor)
@@ -354,7 +358,6 @@ fun DailyCalculationScreen(
     }
     val isNegativeBalance = calculatedBalanceMinor < 0L
 
-    // Smooth exact Long interpolation for Today Ending Balance
     val animatedBalance = if (reducedMotion) {
         calculatedBalanceMinor
     } else {
@@ -368,7 +371,7 @@ fun DailyCalculationScreen(
                 progress.snapTo(0f)
                 progress.animateTo(
                     targetValue = 1f,
-                    animationSpec = tween(durationMillis = 260, easing = CalcTokens.StateEasing)
+                    animationSpec = tween(durationMillis = 240, easing = CalcTokens.StateEasing)
                 )
             }
         }
@@ -382,15 +385,15 @@ fun DailyCalculationScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(CalcTokens.Background)
+            .background(CalcTokens.Canvas)
             .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
     ) {
-        // Solid #6D28D9 app bar with Preview & Copy action
+        // Consistent compact #6D28D9 app bar with Preview & Copy icon
         ValteCurvedHeader(
             title = stringResource(R.string.label_daily_calculation),
             subtitle = "${state.branchName} · ${DateUtils.formatDisplayDate(state.workingDate)}",
             onBack = onBack,
-            bottomColor = CalcTokens.Background,
+            bottomColor = CalcTokens.Canvas,
             trailing = {
                 IconButton(
                     onClick = {
@@ -408,7 +411,6 @@ fun DailyCalculationScreen(
             }
         )
 
-        // Clean, uncluttered vertical flow with generous banking typography
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -420,185 +422,217 @@ fun DailyCalculationScreen(
                 modifier = Modifier
                     .widthIn(max = 560.dp)
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 20.dp)
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // 1. Previous Ending Balance
-                Row(
+                // A. Previous Ending Balance card (editable via Edit dialog)
+                Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    shape = RoundedCornerShape(14.dp),
+                    color = CalcTokens.Surface,
+                    border = BorderStroke(1.dp, CalcTokens.Border),
+                    shadowElevation = 0.dp
                 ) {
-                    Text(
-                        text = stringResource(R.string.label_previous_ending_balance),
-                        fontFamily = ValteSansFamily,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 14.sp,
-                        color = CalcTokens.TextSecondary
-                    )
-                    TextButton(
-                        onClick = {
-                            val raw = CurrencyInputFormatter.toRawPlain(state.previousEndingBalanceMinor)
-                            val formatted = CurrencyInputFormatter.formatInput(raw, raw.length)
-                            prevDialogField = TextFieldValue(formatted.text, TextRange(formatted.text.length))
-                            showEditPrevDialog = true
-                        },
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("calc_edit_previous_balance_button")
-                    ) {
-                        Text(
-                            text = "Edit",
-                            fontFamily = ValteSansFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.sp,
-                            color = CalcTokens.Purple
-                        )
-                    }
-                }
-
-                Text(
-                    text = EtbFormatter.format(state.previousEndingBalanceMinor),
-                    fontFamily = ValteSansFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 28.sp,
-                    lineHeight = 34.sp,
-                    color = CalcTokens.TextPrimary,
-                    style = TextStyle(fontFeatureSettings = "tnum"),
-                    modifier = Modifier.testTag("calc_previous_balance_text")
-                )
-
-                Spacer(modifier = Modifier.height(20.dp))
-                HorizontalDivider(thickness = 1.dp, color = CalcTokens.Divider)
-                Spacer(modifier = Modifier.height(24.dp))
-
-                // 2. DR (Debit)
-                SimpleMoneyEntryField(
-                    label = "DR (Debit)",
-                    helperText = "DR adds to the previous ending balance.",
-                    value = drField,
-                    onValueChange = { next ->
-                        drField = next
-                        val minor = CurrencyInputFormatter.parseToMinor(next.text)
-                        onDebitChange(CurrencyInputFormatter.toRawPlain(minor))
-                    },
-                    onBlurNormalize = {
-                        val normalized = CurrencyInputFormatter.normalizeOnBlur(drField.text)
-                        drField = TextFieldValue(normalized, TextRange(normalized.length))
-                        val minor = CurrencyInputFormatter.parseToMinor(normalized)
-                        onDebitChange(CurrencyInputFormatter.toRawPlain(minor))
-                    },
-                    onClear = {
-                        drField = TextFieldValue("")
-                        onDebitChange("")
-                    },
-                    isError = false,
-                    imeAction = ImeAction.Next,
-                    onImeAction = { crFocusRequester.requestFocus() },
-                    inputTag = "calc_debit_input",
-                    clearTag = "calc_debit_clear"
-                )
-
-                Spacer(modifier = Modifier.height(22.dp))
-
-                // 3. CR (Credit)
-                SimpleMoneyEntryField(
-                    label = "CR (Credit)",
-                    helperText = "CR subtracts from the previous ending balance.",
-                    value = crField,
-                    onValueChange = { next ->
-                        crField = next
-                        val minor = CurrencyInputFormatter.parseToMinor(next.text)
-                        onCreditChange(CurrencyInputFormatter.toRawPlain(minor))
-                    },
-                    onBlurNormalize = {
-                        val normalized = CurrencyInputFormatter.normalizeOnBlur(crField.text)
-                        crField = TextFieldValue(normalized, TextRange(normalized.length))
-                        val minor = CurrencyInputFormatter.parseToMinor(normalized)
-                        onCreditChange(CurrencyInputFormatter.toRawPlain(minor))
-                    },
-                    onClear = {
-                        crField = TextFieldValue("")
-                        onCreditChange("")
-                    },
-                    isError = isNegativeBalance,
-                    imeAction = ImeAction.Done,
-                    onImeAction = {
-                        keyboardController?.hide()
-                        if (!isNegativeBalance) {
-                            continueFocusRequester.requestFocus()
-                        }
-                    },
-                    focusRequester = crFocusRequester,
-                    inputTag = "calc_credit_input",
-                    clearTag = "calc_credit_clear"
-                )
-
-                AnimatedVisibility(
-                    visible = isNegativeBalance,
-                    enter = expandVertically(tween(180)) + fadeIn(tween(150)),
-                    exit = shrinkVertically(tween(140)) + fadeOut(tween(120))
-                ) {
-                    Surface(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 10.dp)
-                            .semantics { liveRegion = LiveRegionMode.Polite }
-                            .testTag("calc_negative_error"),
-                        shape = RoundedCornerShape(10.dp),
-                        color = CalcTokens.RedLight
+                            .padding(horizontal = 18.dp, vertical = 14.dp)
                     ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = stringResource(R.string.label_previous_ending_balance),
+                                fontFamily = ValteSansFamily,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 13.sp,
+                                color = CalcTokens.TextSecondary
+                            )
+                            TextButton(
+                                onClick = { showEditPrevDialog = true },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("calc_edit_previous_balance_button")
+                            ) {
+                                Text(
+                                    text = "Edit",
+                                    fontFamily = ValteSansFamily,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.5.sp,
+                                    color = CalcTokens.Purple
+                                )
+                            }
+                        }
+
                         Text(
-                            text = "CR is higher than the available balance.",
+                            text = EtbFormatter.format(state.previousEndingBalanceMinor),
                             fontFamily = ValteSansFamily,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 13.5.sp,
-                            color = CalcTokens.Red,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 26.sp,
+                            lineHeight = 32.sp,
+                            color = CalcTokens.TextPrimary,
+                            style = TextStyle(fontFeatureSettings = "tnum"),
+                            modifier = Modifier.testTag("calc_previous_balance_text")
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(26.dp))
-                HorizontalDivider(thickness = 1.dp, color = CalcTokens.Divider)
-                Spacer(modifier = Modifier.height(22.dp))
+                // B & C. DR (Debit) and CR (Credit) clean grouped card — zero extra explanatory text
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = CalcTokens.Surface,
+                    border = BorderStroke(1.dp, CalcTokens.Border),
+                    shadowElevation = 0.dp
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        SimpleMoneyEntryField(
+                            label = "DR (Debit)",
+                            value = drField,
+                            onValueChange = { next ->
+                                drField = next
+                                val minor = CurrencyInputFormatter.parseToMinor(next.text)
+                                onDebitChange(CurrencyInputFormatter.toRawPlain(minor))
+                            },
+                            onBlurNormalize = {
+                                val normalized = CurrencyInputFormatter.normalizeOnBlur(drField.text)
+                                drField = TextFieldValue(normalized, TextRange(normalized.length))
+                                val minor = CurrencyInputFormatter.parseToMinor(normalized)
+                                onDebitChange(CurrencyInputFormatter.toRawPlain(minor))
+                            },
+                            onClear = {
+                                drField = TextFieldValue("")
+                                onDebitChange("")
+                            },
+                            isError = false,
+                            imeAction = ImeAction.Next,
+                            onImeAction = { crFocusRequester.requestFocus() },
+                            inputTag = "calc_debit_input",
+                            clearTag = "calc_debit_clear"
+                        )
 
-                // 4. Today Ending Balance (prominent banking total)
+                        HorizontalDivider(thickness = 1.dp, color = CalcTokens.Divider)
+
+                        SimpleMoneyEntryField(
+                            label = "CR (Credit)",
+                            value = crField,
+                            onValueChange = { next ->
+                                crField = next
+                                val minor = CurrencyInputFormatter.parseToMinor(next.text)
+                                onCreditChange(CurrencyInputFormatter.toRawPlain(minor))
+                            },
+                            onBlurNormalize = {
+                                val normalized = CurrencyInputFormatter.normalizeOnBlur(crField.text)
+                                crField = TextFieldValue(normalized, TextRange(normalized.length))
+                                val minor = CurrencyInputFormatter.parseToMinor(normalized)
+                                onCreditChange(CurrencyInputFormatter.toRawPlain(minor))
+                            },
+                            onClear = {
+                                crField = TextFieldValue("")
+                                onCreditChange("")
+                            },
+                            isError = isNegativeBalance,
+                            imeAction = ImeAction.Done,
+                            onImeAction = {
+                                keyboardController?.hide()
+                                if (!isNegativeBalance) {
+                                    continueFocusRequester.requestFocus()
+                                }
+                            },
+                            focusRequester = crFocusRequester,
+                            inputTag = "calc_credit_input",
+                            clearTag = "calc_credit_clear"
+                        )
+
+                        AnimatedVisibility(
+                            visible = isNegativeBalance,
+                            enter = expandVertically(tween(180)) + fadeIn(tween(150)),
+                            exit = shrinkVertically(tween(140)) + fadeOut(tween(120))
+                        ) {
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .semantics { liveRegion = LiveRegionMode.Polite }
+                                    .testTag("calc_negative_error"),
+                                shape = RoundedCornerShape(10.dp),
+                                color = CalcTokens.RedLight,
+                                border = BorderStroke(1.dp, CalcTokens.RedBorder)
+                            ) {
+                                Text(
+                                    text = "CR is higher than the available balance.",
+                                    fontFamily = ValteSansFamily,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 13.sp,
+                                    color = CalcTokens.Red,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // D. Today Ending Balance subtle purple highlight card
                 val endingColor = if (isNegativeBalance) CalcTokens.Red else CalcTokens.Purple
-                Text(
-                    text = "Today Ending Balance",
-                    fontFamily = ValteSansFamily,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp,
-                    color = CalcTokens.TextSecondary
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                SmoothEtbText(
-                    minorUnits = animatedBalance,
-                    fontSize = 34.sp,
-                    currencyColor = endingColor.copy(alpha = 0.72f),
-                    amountColor = endingColor,
-                    fontWeight = FontWeight.Bold,
-                    durationMillis = 260,
-                    modifier = Modifier
-                        .semantics { liveRegion = LiveRegionMode.Polite }
-                        .testTag("calc_result_balance_text")
-                )
+                val endingBg = if (isNegativeBalance) CalcTokens.RedLight else CalcTokens.PurpleHighlightBg
+                val endingBorder = if (isNegativeBalance) CalcTokens.RedBorder else CalcTokens.PurpleHighlightBorder
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = endingBg,
+                    border = BorderStroke(1.dp, endingBorder),
+                    shadowElevation = 0.dp
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 18.dp)
+                    ) {
+                        Text(
+                            text = "Today Ending Balance",
+                            fontFamily = ValteSansFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp,
+                            color = if (isNegativeBalance) CalcTokens.Red else CalcTokens.TextSecondary
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        SmoothEtbText(
+                            minorUnits = animatedBalance,
+                            fontSize = 30.sp,
+                            currencyColor = endingColor.copy(alpha = 0.72f),
+                            amountColor = endingColor,
+                            fontWeight = FontWeight.Bold,
+                            durationMillis = 240,
+                            modifier = Modifier
+                                .semantics { liveRegion = LiveRegionMode.Polite }
+                                .testTag("calc_result_balance_text")
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
             }
         }
 
-        // Fixed bottom Continue button
+        // Fixed bottom Continue bar
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(CalcTokens.Background)
+                .background(CalcTokens.Surface)
         ) {
-            HorizontalDivider(color = CalcTokens.Divider, thickness = 1.dp)
+            HorizontalDivider(color = CalcTokens.Border, thickness = 1.dp)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Box(
@@ -626,7 +660,7 @@ fun DailyCalculationScreen(
                         text = if (state.isBusy) "Saving..." else stringResource(R.string.action_continue),
                         fontFamily = ValteSansFamily,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = 16.sp,
+                        fontSize = 15.5.sp,
                         color = Color.White,
                         maxLines = 1,
                         softWrap = false
@@ -648,70 +682,10 @@ fun DailyCalculationScreen(
     }
 
     if (showEditPrevDialog) {
-        AlertDialog(
-            onDismissRequest = { showEditPrevDialog = false },
-            containerColor = CalcTokens.Background,
-            shape = RoundedCornerShape(16.dp),
-            title = {
-                Text(
-                    text = "Previous Ending Balance",
-                    fontFamily = ValteSansFamily,
-                    fontWeight = FontWeight.Bold,
-                    color = CalcTokens.TextPrimary
-                )
-            },
-            text = {
-                OutlinedTextField(
-                    value = prevDialogField,
-                    onValueChange = { incoming ->
-                        val formatted = CurrencyInputFormatter.formatInput(
-                            raw = incoming.text,
-                            rawCursor = incoming.selection.end
-                        )
-                        prevDialogField = TextFieldValue(
-                            text = formatted.text,
-                            selection = TextRange(formatted.cursorOffset)
-                        )
-                    },
-                    label = { Text("Amount (ETB)") },
-                    prefix = { Text("ETB ") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Decimal,
-                        imeAction = ImeAction.Done
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("calc_previous_balance_dialog_input")
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val minor = CurrencyInputFormatter.parseToMinor(prevDialogField.text)
-                        onUpdatePreviousBalance(CurrencyInputFormatter.toRawPlain(minor))
-                        showEditPrevDialog = false
-                    },
-                    modifier = Modifier.testTag("calc_previous_balance_dialog_save")
-                ) {
-                    Text(
-                        text = "Save",
-                        fontFamily = ValteSansFamily,
-                        fontWeight = FontWeight.Bold,
-                        color = CalcTokens.Purple
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showEditPrevDialog = false }) {
-                    Text(
-                        text = "Cancel",
-                        fontFamily = ValteSansFamily,
-                        fontWeight = FontWeight.SemiBold,
-                        color = CalcTokens.TextSecondary
-                    )
-                }
-            }
+        EditPreviousBalanceDialog(
+            currentBalanceMinor = state.previousEndingBalanceMinor,
+            onSave = onUpdatePreviousBalance,
+            onDismiss = { showEditPrevDialog = false }
         )
     }
 }
@@ -720,7 +694,6 @@ fun DailyCalculationScreen(
 @Composable
 private fun SimpleMoneyEntryField(
     label: String,
-    helperText: String,
     value: TextFieldValue,
     onValueChange: (TextFieldValue) -> Unit,
     onBlurNormalize: () -> Unit,
@@ -751,11 +724,11 @@ private fun SimpleMoneyEntryField(
     }
 
     val isFilled = value.text.isNotEmpty()
+    // Show purple border ONLY while actively focused (or red on error); calm neutral grey otherwise.
     val borderColor by animateColorAsState(
         targetValue = when {
             isError -> CalcTokens.Red
             isFocused -> CalcTokens.Purple
-            isFilled -> CalcTokens.Purple.copy(alpha = 0.45f)
             else -> CalcTokens.InputBorder
         },
         animationSpec = tween(durationMillis = 150, easing = CalcTokens.StateEasing),
@@ -771,20 +744,20 @@ private fun SimpleMoneyEntryField(
             text = label,
             fontFamily = ValteSansFamily,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 15.sp,
+            fontSize = 13.5.sp,
             color = CalcTokens.TextPrimary
         )
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(7.dp))
 
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(58.dp)
+                .height(52.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(CalcTokens.Background)
+                .background(CalcTokens.Surface)
                 .border(
-                    width = if (isFocused || isError) 2.dp else 1.dp,
+                    width = if (isFocused || isError) 1.5.dp else 1.dp,
                     color = borderColor,
                     shape = RoundedCornerShape(10.dp)
                 )
@@ -798,7 +771,7 @@ private fun SimpleMoneyEntryField(
                         bringIntoViewRequester.bringIntoView()
                     }
                 }
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 14.dp),
             contentAlignment = Alignment.CenterStart
         ) {
             Row(
@@ -809,7 +782,7 @@ private fun SimpleMoneyEntryField(
                     text = "ETB",
                     fontFamily = ValteSansFamily,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp,
+                    fontSize = 13.sp,
                     color = CalcTokens.TextSecondary
                 )
 
@@ -825,16 +798,16 @@ private fun SimpleMoneyEntryField(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(22.dp)
+                                .size(20.dp)
                                 .clip(CircleShape)
-                                .background(CalcTokens.PurpleTint),
+                                .background(CalcTokens.ClearChipBg),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
                                 contentDescription = "Clear $label",
                                 tint = CalcTokens.TextSecondary,
-                                modifier = Modifier.size(14.dp)
+                                modifier = Modifier.size(13.dp)
                             )
                         }
                     }
@@ -875,8 +848,8 @@ private fun SimpleMoneyEntryField(
                         cursorBrush = SolidColor(CalcTokens.Purple),
                         textStyle = TextStyle(
                             fontFamily = ValteSansFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 22.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 20.sp,
                             color = CalcTokens.TextPrimary,
                             textAlign = TextAlign.End,
                             fontFeatureSettings = "tnum"
@@ -899,8 +872,8 @@ private fun SimpleMoneyEntryField(
                                     Text(
                                         text = "0.00",
                                         fontFamily = ValteSansFamily,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 22.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 20.sp,
                                         color = CalcTokens.Placeholder,
                                         textAlign = TextAlign.End,
                                         style = TextStyle(fontFeatureSettings = "tnum")
@@ -913,15 +886,5 @@ private fun SimpleMoneyEntryField(
                 }
             }
         }
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        Text(
-            text = helperText,
-            fontFamily = ValteSansFamily,
-            fontWeight = FontWeight.Normal,
-            fontSize = 12.5.sp,
-            color = CalcTokens.TextSecondary
-        )
     }
 }

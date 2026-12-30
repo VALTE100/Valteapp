@@ -46,7 +46,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,6 +73,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import com.example.R
 import com.example.domain.DateUtils
+import com.example.ui.components.EditPreviousBalanceDialog
 import com.example.ui.theme.ValteSansFamily
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
@@ -80,9 +83,9 @@ import kotlin.math.abs
 private object HomeTokens {
     val Background = Color(0xFFF7F7FA)
     val CardSurface = Color(0xFFFFFFFF)
-    val CardBorder = Color(0xFFE8E8EF)
+    val CardBorder = Color(0xFFE6E6EE)
     val Primary = Color(0xFF6D28D9)
-    val TextPrimary = Color(0xFF1C1D29)
+    val TextPrimary = Color(0xFF161822)
     val TextSecondary = Color(0xFF5F6475)
 
     val EntranceEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
@@ -115,7 +118,8 @@ fun HomeScreen(
     onStartCalculation: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenSettings: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onUpdatePreviousBalance: ((String) -> Unit)? = null
 ) {
     // Crisp dark status bar icons over the light #F7F7FA background, restored on leave.
     val view = LocalView.current
@@ -157,6 +161,7 @@ fun HomeScreen(
     }
 
     val displayDate = remember(workingDateIso) { DateUtils.formatDisplayDate(workingDateIso) }
+    var showEditBalanceDialog by remember { mutableStateOf(false) }
 
     BoxWithConstraints(
         modifier = modifier
@@ -239,7 +244,12 @@ fun HomeScreen(
                 OpeningBalanceCard(
                     balanceMinor = displayedMinor,
                     announcedBalanceMinor = previousEndingBalanceMinor,
-                    availableWidthDp = availableWidthDp
+                    availableWidthDp = availableWidthDp,
+                    onEditClick = if (onUpdatePreviousBalance != null) {
+                        { showEditBalanceDialog = true }
+                    } else {
+                        null
+                    }
                 )
 
                 // Push primary CTA and quiet secondary link to the lower thumb-reach area
@@ -285,6 +295,14 @@ fun HomeScreen(
             }
         }
     }
+
+    if (showEditBalanceDialog && onUpdatePreviousBalance != null) {
+        EditPreviousBalanceDialog(
+            currentBalanceMinor = previousEndingBalanceMinor,
+            onSave = onUpdatePreviousBalance,
+            onDismiss = { showEditBalanceDialog = false }
+        )
+    }
 }
 
 @Composable
@@ -292,7 +310,8 @@ private fun OpeningBalanceCard(
     balanceMinor: Long,
     announcedBalanceMinor: Long,
     availableWidthDp: Float,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onEditClick: (() -> Unit)? = null
 ) {
     val integerFormatter = remember {
         DecimalFormat("#,##0", DecimalFormatSymbols(Locale.US))
@@ -334,7 +353,7 @@ private fun OpeningBalanceCard(
             .semantics(mergeDescendants = true) {
                 contentDescription = announcedAmount
             },
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         color = HomeTokens.CardSurface,
         border = BorderStroke(1.dp, HomeTokens.CardBorder),
         shadowElevation = 0.dp,
@@ -343,22 +362,48 @@ private fun OpeningBalanceCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(24.dp),
+                .padding(horizontal = 20.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.Start
         ) {
-            Text(
-                text = stringResource(R.string.home_opening_balance_label),
-                fontFamily = ValteSansFamily,
-                fontWeight = FontWeight.Medium,
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-                color = HomeTokens.TextSecondary,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = stringResource(R.string.home_opening_balance_label),
+                    fontFamily = ValteSansFamily,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 13.5.sp,
+                    lineHeight = 18.sp,
+                    color = HomeTokens.TextSecondary,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (onEditClick != null) {
+                    TextButton(
+                        onClick = onEditClick,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("home_edit_balance_button")
+                    ) {
+                        Text(
+                            text = "Edit",
+                            fontFamily = ValteSansFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.5.sp,
+                            color = HomeTokens.Primary,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(if (onEditClick != null) 2.dp else 8.dp))
 
             Text(
                 text = buildAnnotatedString {
@@ -429,12 +474,12 @@ private fun StartCalculationButton(
         animationSpec = tween(durationMillis = 100),
         label = "home_primary_cta_scale"
     )
-    val buttonShape = RoundedCornerShape(14.dp)
+    val buttonShape = RoundedCornerShape(12.dp)
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
+            .heightIn(min = 52.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale

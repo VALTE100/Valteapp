@@ -606,12 +606,12 @@ class ValteViewModel(
         }
     }
 
-    fun finalizeCurrentRecord() {
+    fun finalizeCurrentRecord(allowUnbalanced: Boolean = false) {
         val state = _uiState.value
-        if (!state.isBalanced) {
+        if (!state.isBalanced && !allowUnbalanced) {
             _uiState.update {
                 it.copy(
-                    feedbackMessage = "Finalization requires a zero difference. Save to history instead."
+                    feedbackMessage = "Cash is unbalanced. Confirm warning to close and save."
                 )
             }
             return
@@ -624,27 +624,20 @@ class ValteViewModel(
                 businessDate = state.workingDate,
                 finalBalanceMinor = state.calculatedBalanceMinor
             )
+            val dateLabel = DateUtils.formatDisplayDate(saved.businessDate)
+            val message = if (state.isBalanced) {
+                "Finalized $dateLabel. Working counts kept."
+            } else {
+                "Closed & saved $dateLabel with difference ${
+                    EtbFormatter.formatSigned(state.differenceMinor, includeCurrency = true)
+                }."
+            }
             _uiState.update {
                 it.copy(
                     isBusy = false,
                     currentRecordStatus = STATUS_FINALIZED,
                     currentRecordFinalizedAt = saved.savedAt,
-                    feedbackMessage = "Finalized ${DateUtils.formatDisplayDate(saved.businessDate)}. Working counts kept."
-                )
-            }
-        }
-    }
-
-    fun deleteHistoryEntry(businessDate: String) {
-        viewModelScope.launch {
-            val branch = _uiState.value.branchName
-            repository.deleteDailyHistory(branch, businessDate)
-            _uiState.update { state ->
-                val isCurrentDate = state.workingDate == businessDate
-                state.copy(
-                    currentRecordStatus = if (isCurrentDate) STATUS_DRAFT else state.currentRecordStatus,
-                    currentRecordFinalizedAt = if (isCurrentDate) null else state.currentRecordFinalizedAt,
-                    feedbackMessage = "Deleted history for ${DateUtils.formatDisplayDate(businessDate)}. Working counts unchanged."
+                    feedbackMessage = message
                 )
             }
         }

@@ -161,7 +161,8 @@ private fun ValteAppRoot(factory: ValteViewModelFactory) {
                     onCountUpCompleted = { hasAnimatedHomeBalance = true },
                     onStartCalculation = viewModel::startCalculation,
                     onOpenHistory = { viewModel.navigateTo(ValteScreen.History) },
-                    onOpenSettings = { viewModel.navigateTo(ValteScreen.Settings) }
+                    onOpenSettings = { viewModel.navigateTo(ValteScreen.Settings) },
+                    onUpdatePreviousBalance = viewModel::updatePreviousEndingBalance
                 )
 
                 ValteScreen.CashCounting -> CashCountingScreen(
@@ -190,7 +191,8 @@ private fun ValteAppRoot(factory: ValteViewModelFactory) {
                     state = state,
                     onBack = viewModel::navigateBack,
                     onSaveDraft = viewModel::saveDraftFromReconciliation,
-                    onFinalize = viewModel::finalizeCurrentRecord,
+                    onFinalize = { viewModel.finalizeCurrentRecord(allowUnbalanced = false) },
+                    onFinalizeUnbalanced = { viewModel.finalizeCurrentRecord(allowUnbalanced = true) },
                     onFinish = viewModel::finishToHome,
                     onStartNextDay = viewModel::startNextWorkingDay,
                     onOpenHistory = { viewModel.navigateTo(ValteScreen.History) },
@@ -202,7 +204,6 @@ private fun ValteAppRoot(factory: ValteViewModelFactory) {
                     records = state.historyRecords,
                     onBack = viewModel::navigateBack,
                     onSelectRecord = { date -> viewModel.navigateTo(ValteScreen.HistoryDetail(date)) },
-                    onDeleteRecord = viewModel::deleteHistoryEntry,
                     onStartNextDay = viewModel::startNextWorkingDay
                 )
 
@@ -212,7 +213,7 @@ private fun ValteAppRoot(factory: ValteViewModelFactory) {
                         record = record,
                         onBack = viewModel::navigateBack,
                         onOpenForEditing = viewModel::openRecordForEditing,
-                        onDeleteRecord = viewModel::deleteHistoryEntry
+                        onFeedback = viewModel::showFeedback
                     )
                 }
 

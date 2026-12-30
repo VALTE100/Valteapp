@@ -460,7 +460,7 @@ fun ValteCurvedHeader(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = statusTop, start = 4.dp, end = 8.dp)
-                .heightIn(min = 56.dp),
+                .heightIn(min = 50.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (onBack != null) {
@@ -481,15 +481,15 @@ fun ValteCurvedHeader(
             androidx.compose.foundation.layout.Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                    .padding(horizontal = 2.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.Center
             ) {
                 Text(
                     text = title,
                     fontFamily = ValteSansFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.5.sp,
-                    lineHeight = 22.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 17.5.sp,
+                    lineHeight = 20.sp,
                     color = Color.White,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -499,9 +499,9 @@ fun ValteCurvedHeader(
                         text = subtitle,
                         fontFamily = ValteSansFamily,
                         fontWeight = FontWeight.Medium,
-                        fontSize = 12.sp,
-                        lineHeight = 15.sp,
-                        color = Color.White.copy(alpha = 0.85f),
+                        fontSize = 11.sp,
+                        lineHeight = 13.sp,
+                        color = Color.White.copy(alpha = 0.84f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
