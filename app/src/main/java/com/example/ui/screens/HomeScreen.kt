@@ -187,7 +187,7 @@ fun HomeScreen(
                     .heightIn(min = minContentHeight)
                     .padding(horizontal = 24.dp)
             ) {
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
                 // 1. Minimal header: greeting + "Branch · Date" on left, single Settings icon on right
                 Row(
@@ -238,7 +238,7 @@ fun HomeScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 // 2. Clean flat Opening Balance card grouped directly under the header
                 OpeningBalanceCard(
@@ -362,7 +362,7 @@ private fun OpeningBalanceCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 18.dp),
+                .padding(horizontal = 18.dp, vertical = 15.dp),
             horizontalAlignment = Alignment.Start
         ) {
             Row(
