@@ -362,7 +362,7 @@ private fun OpeningBalanceCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 18.dp),
+                .padding(horizontal = 18.dp, vertical = 15.dp),
             horizontalAlignment = Alignment.Start
         ) {
             Row(
