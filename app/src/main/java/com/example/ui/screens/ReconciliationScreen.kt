@@ -186,8 +186,8 @@ fun ReconciliationScreen(
                 modifier = Modifier
                     .widthIn(max = 560.dp)
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
             ) {
                 // 1. Verdict & Comparison Card (Expected vs Physical vs Difference)
                 ReconciliationComparisonCard(
@@ -475,7 +475,7 @@ private fun CompactReconciliationSummaryCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -583,7 +583,7 @@ private fun SummaryAmountRow(
                 indication = ripple(color = ValtePrimaryPurple.copy(alpha = 0.08f)),
                 onClick = onClick
             )
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -790,7 +790,11 @@ private fun ReconciliationComparisonCard(
                         color = statusColor
                     )
                     Text(
-                        text = if (balanced) "Exact match" else "Physical − Expected",
+                        text = when {
+                            balanced -> "Exact match"
+                            differenceMinor > 0L -> "Physical cash exceeds expected"
+                            else -> "Physical cash is below expected"
+                        },
                         fontFamily = ValteSansFamily,
                         fontSize = 10.5.sp,
                         color = statusColor.copy(alpha = 0.82f)
@@ -835,7 +839,7 @@ private fun ComparisonFigureRow(
                 indication = ripple(color = ValtePrimaryPurple.copy(alpha = 0.08f)),
                 onClick = onClick
             )
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
