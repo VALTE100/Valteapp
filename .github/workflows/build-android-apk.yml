@@ -28,8 +28,11 @@ jobs:
         with:
           packages: platform-tools
 
+      - name: Check available Android SDK platforms
+        run: sdkmanager --list --channel=3 | grep -E 'platforms;android-(3[6-7])' || true
+
       - name: Install Android API 37
-        run: sdkmanager 'platforms;android-37'
+        run: sdkmanager --channel=3 'platforms;android-37'
 
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
