@@ -39,12 +39,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -115,6 +118,7 @@ fun CashCountingScreen(
     val haptics = LocalHapticFeedback.current
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    val coroutineScope = rememberCoroutineScope()
 
     var currentStep by rememberSaveable { mutableStateOf(CashCountingStep.BUNDLE) }
     var showClearConfirmDialog by remember { mutableStateOf(false) }
@@ -164,10 +168,16 @@ fun CashCountingScreen(
         }
     }
 
-    LaunchedEffect(isKeyboardOpen) {
-        if (!isKeyboardOpen) {
-            focusedBundleItemIndex = null
-            focusedPettyItemIndex = null
+    val focusRowSafely: (LazyListState, Int, FocusRequester) -> Unit = { listState, itemIndex, requester ->
+        coroutineScope.launch {
+            if (listState.layoutInfo.visibleItemsInfo.none { it.index == itemIndex }) {
+                listState.animateScrollToItem(itemIndex)
+                withFrameNanos { }
+            }
+            runCatching {
+                requester.requestFocus()
+                keyboardController?.show()
+            }
         }
     }
 
@@ -311,7 +321,11 @@ fun CashCountingScreen(
                                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             if (!isLast) {
                                                 focusedBundleItemIndex = listItemIndex + 1
-                                                bundleRequesters[idx + 1].requestFocus()
+                                                focusRowSafely(
+                                                    bundleListState,
+                                                    listItemIndex + 1,
+                                                    bundleRequesters[idx + 1]
+                                                )
                                             } else {
                                                 keyboardController?.hide()
                                                 focusManager.clearFocus()
@@ -334,9 +348,9 @@ fun CashCountingScreen(
                         }
 
                         CashCountingStep.PETTY -> {
-                            // Fit ALL 11 Petty Cash denominations on ONE screen without vertical scrolling
-                            // whenever the soft keyboard is closed. Automatically switches to scrolling
-                            // only when the keyboard is open (or on an ultra-short split-screen pane).
+                            // Single persistent LazyColumn across BOTH keyboard-closed and keyboard-open states!
+                            // Never swap between Column and LazyColumn when imeBottomPx changes, because tearing
+                            // down the focused BasicTextField kills the InputConnection and hides the keyboard.
                             BoxWithConstraints(
                                 modifier = Modifier
                                     .widthIn(max = 600.dp)
@@ -344,120 +358,79 @@ fun CashCountingScreen(
                                     .background(CountingTokens.Background)
                             ) {
                                 val tableHeaderHeight = 30.dp
-                                val availableForRows = (maxHeight - tableHeaderHeight).coerceAtLeast(0.dp)
-                                val minAllRowsHeight = 32.dp * PETTY_DENOMINATIONS.size // 352.dp
-                                val fitAllOnOneScreen = !isKeyboardOpen && availableForRows >= minAllRowsHeight
+                                val totalDividerHeight = 1.5.dp + (0.75.dp * (PETTY_DENOMINATIONS.size - 1))
+                                val availableForRows = (maxHeight - tableHeaderHeight - totalDividerHeight)
+                                    .coerceAtLeast(0.dp)
 
-                                if (fitAllOnOneScreen) {
-                                    val perRowDp = (availableForRows / PETTY_DENOMINATIONS.size).coerceAtMost(54.dp)
-                                    val isCompact = perRowDp < 44.dp
-                                    val inputHeight = (perRowDp - 9.dp).coerceIn(26.dp, 38.dp)
+                                // Snapshot available height while the keyboard is closed so opening the keyboard
+                                // never shrinks/jitters row sizing or detaches focus.
+                                var lastClosedAvailable by remember { mutableStateOf(availableForRows) }
+                                SideEffect {
+                                    if (!isKeyboardOpen && availableForRows > 0.dp && lastClosedAvailable != availableForRows) {
+                                        lastClosedAvailable = availableForRows
+                                    }
+                                }
 
-                                    Column(modifier = Modifier.fillMaxSize()) {
+                                val closedRowHeight = (lastClosedAvailable / PETTY_DENOMINATIONS.size)
+                                    .coerceIn(36.dp, 54.dp)
+                                val rowHeight = if (isKeyboardOpen) 46.dp else closedRowHeight
+                                val isCompact = rowHeight < 44.dp
+                                val inputHeight = (rowHeight - 9.dp).coerceIn(28.dp, 38.dp)
+
+                                LazyColumn(
+                                    state = pettyListState,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(bottom = if (isKeyboardOpen) 12.dp else 0.dp)
+                                ) {
+                                    item(key = "petty_columns") {
                                         CountingColumnHeaderRow(
                                             denominationLabel = step.denominationColumnLabel,
                                             quantityLabel = step.quantityColumnLabel,
                                             amountLabel = step.amountColumnLabel
                                         )
-
-                                        PETTY_DENOMINATIONS.forEachIndexed { idx, denom ->
-                                            val count = state.pettyCounts[denom.minorValue] ?: 0L
-                                            val rowTotal = CashCalculator.pettyRowTotalMinor(denom.minorValue, count)
-                                            val isLast = idx == PETTY_DENOMINATIONS.lastIndex
-                                            val isGroupBoundary = idx == birrCount - 1
-
-                                            CountingRowItem(
-                                                denomination = denom,
-                                                count = count,
-                                                rowTotalMinor = rowTotal,
-                                                unitLabel = "quantity",
-                                                maxDigits = 7,
-                                                isLastRow = isLast,
-                                                focusRequester = pettyRequesters[idx],
-                                                onFocused = { focusedPettyItemIndex = idx + 1 },
-                                                onNextOrDone = {
-                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    if (!isLast) {
-                                                        focusedPettyItemIndex = idx + 2
-                                                        pettyRequesters[idx + 1].requestFocus()
-                                                    } else {
-                                                        keyboardController?.hide()
-                                                        focusManager.clearFocus()
-                                                        focusedPettyItemIndex = null
-                                                    }
-                                                },
-                                                onValueChange = { onUpdatePettyCount(denom.minorValue, it) },
-                                                inputTag = "petty_input_${denom.shortLabel}",
-                                                inputHeight = inputHeight,
-                                                compactMode = isCompact,
-                                                alternateBackground = idx % 2 == 1,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .weight(1f)
-                                            )
-                                            if (!isLast) {
-                                                HorizontalDivider(
-                                                    color = if (isGroupBoundary) {
-                                                        CountingTokens.GroupDivider
-                                                    } else {
-                                                        CountingTokens.Divider
-                                                    },
-                                                    thickness = if (isGroupBoundary) 1.5.dp else 0.75.dp
-                                                )
-                                            }
-                                        }
                                     }
-                                } else {
-                                    // Scrollable mode solely when keyboard is open or split-screen height is tiny.
-                                    LazyColumn(
-                                        state = pettyListState,
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentPadding = PaddingValues(bottom = 12.dp)
-                                    ) {
-                                        item(key = "petty_columns") {
-                                            CountingColumnHeaderRow(
-                                                denominationLabel = step.denominationColumnLabel,
-                                                quantityLabel = step.quantityColumnLabel,
-                                                amountLabel = step.amountColumnLabel
-                                            )
-                                        }
-                                        itemsIndexed(
-                                            items = PETTY_DENOMINATIONS,
-                                            key = { _, denom -> "petty_${denom.minorValue}" }
-                                        ) { idx, denom ->
-                                            val count = state.pettyCounts[denom.minorValue] ?: 0L
-                                            val rowTotal = CashCalculator.pettyRowTotalMinor(denom.minorValue, count)
-                                            val isLast = idx == PETTY_DENOMINATIONS.lastIndex
-                                            val isGroupBoundary = idx == birrCount - 1
-                                            val listItemIndex = idx + 1
+                                    itemsIndexed(
+                                        items = PETTY_DENOMINATIONS,
+                                        key = { _, denom -> "petty_${denom.minorValue}" }
+                                    ) { idx, denom ->
+                                        val count = state.pettyCounts[denom.minorValue] ?: 0L
+                                        val rowTotal = CashCalculator.pettyRowTotalMinor(denom.minorValue, count)
+                                        val isLast = idx == PETTY_DENOMINATIONS.lastIndex
+                                        val isGroupBoundary = idx == birrCount - 1
+                                        val listItemIndex = idx + 1
 
-                                            CountingRowItem(
-                                                denomination = denom,
-                                                count = count,
-                                                rowTotalMinor = rowTotal,
-                                                unitLabel = "quantity",
-                                                maxDigits = 7,
-                                                isLastRow = isLast,
-                                                focusRequester = pettyRequesters[idx],
-                                                onFocused = { focusedPettyItemIndex = listItemIndex },
-                                                onNextOrDone = {
-                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    if (!isLast) {
-                                                        focusedPettyItemIndex = listItemIndex + 1
-                                                        pettyRequesters[idx + 1].requestFocus()
-                                                    } else {
-                                                        keyboardController?.hide()
-                                                        focusManager.clearFocus()
-                                                        focusedPettyItemIndex = null
-                                                    }
-                                                },
-                                                onValueChange = { onUpdatePettyCount(denom.minorValue, it) },
-                                                inputTag = "petty_input_${denom.shortLabel}",
-                                                inputHeight = 36.dp,
-                                                compactMode = true,
-                                                alternateBackground = idx % 2 == 1,
-                                                modifier = Modifier.height(46.dp)
-                                            )
+                                        CountingRowItem(
+                                            denomination = denom,
+                                            count = count,
+                                            rowTotalMinor = rowTotal,
+                                            unitLabel = "quantity",
+                                            maxDigits = 7,
+                                            isLastRow = isLast,
+                                            focusRequester = pettyRequesters[idx],
+                                            onFocused = { focusedPettyItemIndex = listItemIndex },
+                                            onNextOrDone = {
+                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                if (!isLast) {
+                                                    focusedPettyItemIndex = listItemIndex + 1
+                                                    focusRowSafely(
+                                                        pettyListState,
+                                                        listItemIndex + 1,
+                                                        pettyRequesters[idx + 1]
+                                                    )
+                                                } else {
+                                                    keyboardController?.hide()
+                                                    focusManager.clearFocus()
+                                                    focusedPettyItemIndex = null
+                                                }
+                                            },
+                                            onValueChange = { onUpdatePettyCount(denom.minorValue, it) },
+                                            inputTag = "petty_input_${denom.shortLabel}",
+                                            inputHeight = inputHeight,
+                                            compactMode = isCompact,
+                                            alternateBackground = idx % 2 == 1,
+                                            modifier = Modifier.height(rowHeight)
+                                        )
+                                        if (!isLast) {
                                             HorizontalDivider(
                                                 color = if (isGroupBoundary) {
                                                     CountingTokens.GroupDivider

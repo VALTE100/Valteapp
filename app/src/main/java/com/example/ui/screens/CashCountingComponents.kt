@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -50,6 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -436,6 +438,7 @@ internal fun CountingRowItem(
         alternateBackground -> CountingTokens.RowAlt
         else -> CountingTokens.Background
     }
+    val keyboardController = LocalSoftwareKeyboardController.current
 
     Row(
         modifier = modifier
@@ -447,6 +450,7 @@ internal fun CountingRowItem(
                 indication = ripple(color = CountingTokens.Primary.copy(alpha = 0.08f))
             ) {
                 focusRequester.requestFocus()
+                keyboardController?.show()
             }
             .padding(horizontal = 16.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -483,69 +487,72 @@ internal fun CountingRowItem(
             modifier = Modifier.weight(NOTE_COL_WEIGHT)
         )
 
-        // Middle: Compact, crisp, consistent-width numeric input box
-        Box(
+        // Middle: Entire bordered box is the native BasicTextField touch target so every tap opens the keypad.
+        BasicTextField(
+            value = tfv,
+            onValueChange = { incoming ->
+                if (incoming.text == tfv.text) {
+                    tfv = incoming
+                    return@BasicTextField
+                }
+                val digitsOnly = sanitizeCountingDigits(incoming.text, maxDigits)
+                val newCursor = if (incoming.text == digitsOnly) {
+                    incoming.selection.end.coerceIn(0, digitsOnly.length)
+                } else {
+                    digitsOnly.length
+                }
+                tfv = TextFieldValue(
+                    text = digitsOnly,
+                    selection = TextRange(newCursor)
+                )
+                onValueChange(digitsOnly)
+            },
             modifier = Modifier
                 .weight(QTY_COL_WEIGHT)
                 .height(inputHeight)
-                .clip(RoundedCornerShape(8.dp))
-                .background(CountingTokens.Background)
-                .border(
-                    width = if (isFocused) 1.5.dp else 1.dp,
-                    color = if (isFocused) CountingTokens.Primary else CountingTokens.InputBorder,
-                    shape = RoundedCornerShape(8.dp)
-                )
-                .padding(horizontal = 6.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            BasicTextField(
-                value = tfv,
-                onValueChange = { incoming ->
-                    if (incoming.text == tfv.text) {
-                        tfv = incoming
-                        return@BasicTextField
-                    }
-                    val digitsOnly = sanitizeCountingDigits(incoming.text, maxDigits)
-                    val newCursor = if (incoming.text == digitsOnly) {
-                        incoming.selection.end.coerceIn(0, digitsOnly.length)
-                    } else {
-                        digitsOnly.length
-                    }
-                    tfv = TextFieldValue(
-                        text = digitsOnly,
-                        selection = TextRange(newCursor)
-                    )
-                    onValueChange(digitsOnly)
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(focusRequester)
-                    .semantics {
-                        contentDescription = "${denomination.label} $unitLabel, whole number"
-                    }
-                    .testTag(inputTag),
-                singleLine = true,
-                interactionSource = interactionSource,
-                cursorBrush = SolidColor(CountingTokens.Primary),
-                textStyle = TextStyle(
-                    fontFamily = ValteSansFamily,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = inputSp,
-                    color = CountingTokens.TextPrimary,
-                    textAlign = TextAlign.Center,
-                    fontFeatureSettings = "tnum"
-                ),
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Number,
-                    imeAction = if (isLastRow) ImeAction.Done else ImeAction.Next,
-                    autoCorrectEnabled = false
-                ),
-                keyboardActions = KeyboardActions(
-                    onNext = { onNextOrDone() },
-                    onDone = { onNextOrDone() }
-                )
-            )
-        }
+                .focusRequester(focusRequester)
+                .semantics {
+                    contentDescription = "${denomination.label} $unitLabel, whole number"
+                }
+                .testTag(inputTag),
+            singleLine = true,
+            interactionSource = interactionSource,
+            cursorBrush = SolidColor(CountingTokens.Primary),
+            textStyle = TextStyle(
+                fontFamily = ValteSansFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = inputSp,
+                color = CountingTokens.TextPrimary,
+                textAlign = TextAlign.Center,
+                fontFeatureSettings = "tnum"
+            ),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Number,
+                imeAction = if (isLastRow) ImeAction.Done else ImeAction.Next,
+                autoCorrectEnabled = false
+            ),
+            keyboardActions = KeyboardActions(
+                onNext = { onNextOrDone() },
+                onDone = { onNextOrDone() }
+            ),
+            decorationBox = { innerTextField ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(CountingTokens.Background)
+                        .border(
+                            width = if (isFocused) 1.5.dp else 1.dp,
+                            color = if (isFocused) CountingTokens.Primary else CountingTokens.InputBorder,
+                            shape = RoundedCornerShape(8.dp)
+                        )
+                        .padding(horizontal = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    innerTextField()
+                }
+            }
+        )
 
         // Right: Auto-calculated amount aligned flush right
         SmoothEtbText(

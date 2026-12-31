@@ -106,7 +106,6 @@ class FirebaseAuthService(
 ) : AuthService {
 
     private val appContext = context.applicationContext
-    private val credentialManager = CredentialManager.create(appContext)
 
     private fun getFirebaseAuth(): FirebaseAuth? {
         return try {
@@ -217,12 +216,13 @@ class FirebaseAuthService(
             )
 
         return try {
+            val activityCredentialManager = CredentialManager.create(activity)
             val googleOption = GetSignInWithGoogleOption.Builder(serverClientId).build()
             val request = GetCredentialRequest.Builder()
                 .addCredentialOption(googleOption)
                 .build()
 
-            val response = credentialManager.getCredential(
+            val response = activityCredentialManager.getCredential(
                 context = activity,
                 request = request
             )
@@ -252,8 +252,25 @@ class FirebaseAuthService(
         } catch (e: CancellationException) {
             throw e
         } catch (e: GetCredentialCancellationException) {
-            Log.w(AUTH_LOG_TAG, "Google sign-in cancelled or rejected by Play services", e)
-            Result.failure(AuthFailure.Cancelled)
+            val detail = "${e.errorMessage ?: ""} ${e.message ?: ""}".lowercase()
+            Log.w(AUTH_LOG_TAG, "Google sign-in cancelled/rejected: type=${e.type} msg=${e.errorMessage ?: e.message}", e)
+            val isConfigError = detail.contains("28444") ||
+                detail.contains("developer console") ||
+                detail.contains("not set up") ||
+                detail.contains("reauth") ||
+                detail.contains("sha") ||
+                detail.contains("mismatch") ||
+                detail.contains("cannot find") ||
+                detail.contains("10:")
+            if (isConfigError) {
+                Result.failure(
+                    AuthFailure.NotConfigured(
+                        "Google Sign-In needs this app's SHA-1 registered in Firebase Console for com.aistudio.valte.kpxmrz. Download the updated google-services.json after adding it."
+                    )
+                )
+            } else {
+                Result.failure(AuthFailure.Cancelled)
+            }
         } catch (e: NoCredentialException) {
             Log.w(AUTH_LOG_TAG, "No Google credential available", e)
             Result.failure(AuthFailure.NoGoogleAccount)
@@ -261,12 +278,20 @@ class FirebaseAuthService(
             Log.w(AUTH_LOG_TAG, "Invalid Google ID token", e)
             Result.failure(AuthFailure.Generic("Invalid Google sign-in token. Please try again."))
         } catch (e: GetCredentialException) {
-            Log.w(AUTH_LOG_TAG, "Credential Manager error: ${e.type} - ${e.message}", e)
-            Result.failure(
-                AuthFailure.NotConfigured(
-                    "Google account sign-in could not start. Check the Firebase Google provider and Android SHA-1."
-                )
-            )
+            val detail = "${e.errorMessage ?: ""} ${e.message ?: ""}".trim()
+            Log.w(AUTH_LOG_TAG, "Credential Manager error: ${e.type} - $detail", e)
+            val lower = detail.lowercase()
+            val message = when {
+                lower.contains("28444") || lower.contains("developer console") || lower.contains("sha") || lower.contains("not set up") ->
+                    "Google Sign-In needs this app's SHA-1 registered in Firebase Console for com.aistudio.valte.kpxmrz."
+                lower.contains("network") || lower.contains("offline") ->
+                    AuthFailure.NoNetwork.message
+                detail.isNotBlank() ->
+                    "Google Sign-In failed: $detail"
+                else ->
+                    "Google Sign-In could not start. Check the Firebase Google provider and Android SHA-1."
+            }
+            Result.failure(AuthFailure.NotConfigured(message))
         } catch (e: Exception) {
             Result.failure(mapFirebaseException(e, isGoogle = true))
         }
@@ -292,7 +317,7 @@ class FirebaseAuthService(
     override suspend fun signOut() {
         withContext(NonCancellable) {
             runCatching {
-                credentialManager.clearCredentialState(ClearCredentialStateRequest())
+                CredentialManager.create(appContext).clearCredentialState(ClearCredentialStateRequest())
             }
             runCatching {
                 getFirebaseAuth()?.signOut()

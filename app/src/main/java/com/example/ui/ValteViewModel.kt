@@ -22,6 +22,7 @@ import com.example.domain.ValteUser
 import com.example.domain.STATUS_DRAFT
 import com.example.domain.STATUS_FINALIZED
 import com.example.domain.WorkingStateSnapshot
+import com.example.util.CashStatusNotification
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -73,6 +74,7 @@ data class ValteUiState(
     val passwordResetError: String? = null,
     val loginFailureCount: Int = 0,
     val feedbackMessage: String? = null,
+    val pendingCashNotification: CashStatusNotification? = null,
     val historyRecords: List<DailyHistoryEntry> = emptyList(),
     val selectedDateAudit: List<AuditTrailEntry> = emptyList()
 ) {
@@ -125,6 +127,7 @@ class ValteViewModel(
     private var inMemoryAuthSession: AuthSession? = null
 
     private val workingStateWriteMutex = Mutex()
+    private var notifiedForCurrentSave = false
 
     private var historyJob: Job? = null
     private var auditJob: Job? = null
@@ -572,6 +575,7 @@ class ValteViewModel(
             return
         }
         viewModelScope.launch {
+            notifiedForCurrentSave = false
             _uiState.update { it.copy(isBusy = true, creditMinor = crParsed, debitMinor = drParsed) }
             persistWorkingStateNow()
             _uiState.update {
@@ -581,6 +585,18 @@ class ValteViewModel(
                 )
             }
         }
+    }
+
+    private fun buildCashStatusNotification(state: ValteUiState, savedAt: Long): CashStatusNotification {
+        return CashStatusNotification(
+            id = savedAt,
+            branchName = state.branchName,
+            businessDate = state.workingDate,
+            isBalanced = state.isBalanced,
+            physicalCashMinor = state.physicalCashMinor,
+            endingBalanceMinor = state.calculatedBalanceMinor,
+            differenceMinor = state.differenceMinor
+        )
     }
 
     fun saveDraftFromReconciliation() {
@@ -593,11 +609,13 @@ class ValteViewModel(
                 businessDate = state.workingDate,
                 finalBalanceMinor = state.calculatedBalanceMinor
             )
+            notifiedForCurrentSave = true
             _uiState.update {
                 it.copy(
                     isBusy = false,
                     currentRecordStatus = STATUS_FINALIZED,
                     currentRecordFinalizedAt = saved.savedAt,
+                    pendingCashNotification = buildCashStatusNotification(state, saved.savedAt),
                     feedbackMessage = "Saved ${EtbFormatter.format(saved.finalBalanceMinor)} to history for ${
                         DateUtils.formatDisplayDate(saved.businessDate)
                     }. Working counts kept."
@@ -624,19 +642,21 @@ class ValteViewModel(
                 businessDate = state.workingDate,
                 finalBalanceMinor = state.calculatedBalanceMinor
             )
+            notifiedForCurrentSave = true
             val dateLabel = DateUtils.formatDisplayDate(saved.businessDate)
             val message = if (state.isBalanced) {
-                "Finalized $dateLabel. Working counts kept."
+                "Cash Balanced · Saved $dateLabel to history."
             } else {
-                "Closed & saved $dateLabel with difference ${
+                "Cash Unbalanced · Saved $dateLabel (Diff ${
                     EtbFormatter.formatSigned(state.differenceMinor, includeCurrency = true)
-                }."
+                })."
             }
             _uiState.update {
                 it.copy(
                     isBusy = false,
                     currentRecordStatus = STATUS_FINALIZED,
                     currentRecordFinalizedAt = saved.savedAt,
+                    pendingCashNotification = buildCashStatusNotification(state, saved.savedAt),
                     feedbackMessage = message
                 )
             }
@@ -644,11 +664,48 @@ class ValteViewModel(
     }
 
     fun finishToHome() {
-        _uiState.update { it.copy(currentScreen = ValteScreen.Home) }
+        if (notifiedForCurrentSave) {
+            _uiState.update { it.copy(currentScreen = ValteScreen.Home) }
+            return
+        }
+        viewModelScope.launch {
+            val state = _uiState.value
+            _uiState.update { it.copy(isBusy = true) }
+            persistWorkingStateNow()
+            val saved = repository.saveDailyHistory(
+                branchName = state.branchName,
+                businessDate = state.workingDate,
+                finalBalanceMinor = state.calculatedBalanceMinor
+            )
+            notifiedForCurrentSave = true
+            val dateLabel = DateUtils.formatDisplayDate(saved.businessDate)
+            val statusMessage = if (state.isBalanced) {
+                "Cash Balanced · Saved $dateLabel to history."
+            } else {
+                "Cash Unbalanced · Saved $dateLabel (Diff ${
+                    EtbFormatter.formatSigned(state.differenceMinor, includeCurrency = true)
+                })."
+            }
+            _uiState.update {
+                it.copy(
+                    isBusy = false,
+                    currentRecordStatus = STATUS_FINALIZED,
+                    currentRecordFinalizedAt = saved.savedAt,
+                    pendingCashNotification = buildCashStatusNotification(state, saved.savedAt),
+                    feedbackMessage = statusMessage,
+                    currentScreen = ValteScreen.Home
+                )
+            }
+        }
+    }
+
+    fun clearPendingCashNotification() {
+        _uiState.update { it.copy(pendingCashNotification = null) }
     }
 
     fun openRecordForEditing(businessDate: String) {
         viewModelScope.launch {
+            notifiedForCurrentSave = false
             repository.setActiveWorkingDate(businessDate)
             loadWorkingStateForDate(_uiState.value.branchName, businessDate)
             _uiState.update { it.copy(currentScreen = ValteScreen.CashCounting) }
@@ -683,6 +740,7 @@ class ValteViewModel(
             }
 
             val nextDateHistory = repository.getDailyHistory(branch, nextDate)
+            notifiedForCurrentSave = false
             _uiState.update {
                 it.copy(
                     workingDate = nextDate,
