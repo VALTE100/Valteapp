@@ -186,7 +186,7 @@ fun HistoryListScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(top = 24.dp),
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(12.dp),
                             color = ValteSurface,
                             border = BorderStroke(1.dp, ValteLavenderBorder)
                         ) {
@@ -290,7 +290,7 @@ private fun HistorySummaryCard(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         color = HistoryAccentBg,
         border = BorderStroke(1.dp, HistoryAccentBorder)
     ) {
@@ -369,7 +369,7 @@ private fun HistoryRecordRow(
     val (monthLabel, dayLabel) = remember(record.businessDate) {
         parseMonthDay(record.businessDate)
     }
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(12.dp)
 
     Surface(
         modifier = Modifier
@@ -542,7 +542,7 @@ fun HistoryDetailScreen(
                 // Hero Final Balance Card
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = HistoryAccentBg,
                     border = BorderStroke(1.dp, HistoryAccentBorder)
                 ) {
@@ -609,7 +609,7 @@ fun HistoryDetailScreen(
                 // Clean Record Details Card
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = ValteSurface,
                     border = BorderStroke(1.dp, ValteLavenderBorder)
                 ) {

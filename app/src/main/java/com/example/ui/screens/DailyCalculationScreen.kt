@@ -422,13 +422,13 @@ fun DailyCalculationScreen(
                 modifier = Modifier
                     .widthIn(max = 560.dp)
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 // A. Previous Ending Balance card (editable via Edit dialog)
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = CalcTokens.Surface,
                     border = BorderStroke(1.dp, CalcTokens.Border),
                     shadowElevation = 0.dp
@@ -436,7 +436,7 @@ fun DailyCalculationScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 14.dp)
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -447,7 +447,7 @@ fun DailyCalculationScreen(
                                 text = stringResource(R.string.label_previous_ending_balance),
                                 fontFamily = ValteSansFamily,
                                 fontWeight = FontWeight.Medium,
-                                fontSize = 13.sp,
+                                fontSize = 12.5.sp,
                                 color = CalcTokens.TextSecondary
                             )
                             TextButton(
@@ -461,7 +461,7 @@ fun DailyCalculationScreen(
                                     text = "Edit",
                                     fontFamily = ValteSansFamily,
                                     fontWeight = FontWeight.SemiBold,
-                                    fontSize = 13.5.sp,
+                                    fontSize = 13.sp,
                                     color = CalcTokens.Purple
                                 )
                             }
@@ -471,8 +471,8 @@ fun DailyCalculationScreen(
                             text = EtbFormatter.format(state.previousEndingBalanceMinor),
                             fontFamily = ValteSansFamily,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 26.sp,
-                            lineHeight = 32.sp,
+                            fontSize = 24.sp,
+                            lineHeight = 30.sp,
                             color = CalcTokens.TextPrimary,
                             style = TextStyle(fontFeatureSettings = "tnum"),
                             modifier = Modifier.testTag("calc_previous_balance_text")
@@ -483,7 +483,7 @@ fun DailyCalculationScreen(
                 // B & C. DR (Debit) and CR (Credit) clean grouped card — zero extra explanatory text
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = CalcTokens.Surface,
                     border = BorderStroke(1.dp, CalcTokens.Border),
                     shadowElevation = 0.dp
@@ -491,8 +491,8 @@ fun DailyCalculationScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         SimpleMoneyEntryField(
                             label = "DR (Debit)",
@@ -579,14 +579,14 @@ fun DailyCalculationScreen(
                     }
                 }
 
-                // D. Today Ending Balance subtle purple highlight card
+                // D. Today Ending Balance — compact banking summary with inline arithmetic breakdown
                 val endingColor = if (isNegativeBalance) CalcTokens.Red else CalcTokens.Purple
                 val endingBg = if (isNegativeBalance) CalcTokens.RedLight else CalcTokens.PurpleHighlightBg
                 val endingBorder = if (isNegativeBalance) CalcTokens.RedBorder else CalcTokens.PurpleHighlightBorder
 
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = endingBg,
                     border = BorderStroke(1.dp, endingBorder),
                     shadowElevation = 0.dp
@@ -594,19 +594,19 @@ fun DailyCalculationScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 18.dp)
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
                     ) {
                         Text(
                             text = "Today Ending Balance",
                             fontFamily = ValteSansFamily,
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp,
+                            fontSize = 12.5.sp,
                             color = if (isNegativeBalance) CalcTokens.Red else CalcTokens.TextSecondary
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
                         SmoothEtbText(
                             minorUnits = animatedBalance,
-                            fontSize = 30.sp,
+                            fontSize = 28.sp,
                             currencyColor = endingColor.copy(alpha = 0.72f),
                             amountColor = endingColor,
                             fontWeight = FontWeight.Bold,
@@ -615,10 +615,36 @@ fun DailyCalculationScreen(
                                 .semantics { liveRegion = LiveRegionMode.Polite }
                                 .testTag("calc_result_balance_text")
                         )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        HorizontalDivider(color = endingBorder, thickness = 0.75.dp)
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CalcFormulaChip(
+                                label = "Prev",
+                                value = EtbFormatter.format(state.previousEndingBalanceMinor, includeCurrency = false),
+                                valueColor = CalcTokens.TextPrimary
+                            )
+                            CalcFormulaChip(
+                                label = "+ DR",
+                                value = EtbFormatter.format(debitMinor, includeCurrency = false),
+                                valueColor = if (debitMinor > 0L) Color(0xFF0F9F7C) else CalcTokens.TextSecondary
+                            )
+                            CalcFormulaChip(
+                                label = "− CR",
+                                value = EtbFormatter.format(creditMinor, includeCurrency = false),
+                                valueColor = if (creditMinor > 0L) CalcTokens.Red else CalcTokens.TextSecondary
+                            )
+                        }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(4.dp))
             }
         }
 
@@ -886,5 +912,34 @@ private fun SimpleMoneyEntryField(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CalcFormulaChip(
+    label: String,
+    value: String,
+    valueColor: Color
+) {
+    Column(horizontalAlignment = Alignment.Start) {
+        Text(
+            text = label,
+            fontFamily = ValteSansFamily,
+            fontWeight = FontWeight.Medium,
+            fontSize = 10.sp,
+            color = CalcTokens.TextSecondary,
+            maxLines = 1,
+            softWrap = false
+        )
+        Text(
+            text = value,
+            fontFamily = ValteSansFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 11.5.sp,
+            color = valueColor,
+            style = TextStyle(fontFeatureSettings = "tnum"),
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }

@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -172,7 +175,9 @@ fun LoginScreen(
             .fillMaxSize()
             .background(LoginTokens.Background)
     ) {
-        val headerHeight = (maxHeight * 0.245f).coerceIn(170.dp, 224.dp)
+        val statusTopDp = androidx.compose.foundation.layout.WindowInsets.statusBars
+            .asPaddingValues().calculateTopPadding()
+        val headerHeight = (statusTopDp + 108.dp).coerceIn(124.dp, 162.dp)
 
         Column(
             modifier = Modifier
@@ -194,9 +199,9 @@ fun LoginScreen(
                     .padding(horizontal = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
-                // Title block (28sp / 700 + 16sp #5B6475)
+                // Title block — calm compact fintech heading
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -207,23 +212,23 @@ fun LoginScreen(
                         text = stringResource(R.string.auth_login_title),
                         fontFamily = com.example.ui.theme.ValteSansFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 28.sp,
-                        lineHeight = 34.sp,
+                        fontSize = 23.sp,
+                        lineHeight = 28.sp,
                         color = LoginTokens.TextPrimary,
                         textAlign = TextAlign.Center
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(3.dp))
                     Text(
                         text = stringResource(R.string.auth_login_subtitle),
                         fontFamily = com.example.ui.theme.ValteSansFamily,
                         fontWeight = FontWeight.Normal,
-                        fontSize = 16.sp,
+                        fontSize = 14.sp,
                         color = LoginTokens.TextSecondary,
                         textAlign = TextAlign.Center
                     )
                 }
 
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(20.dp))
 
                 // Real email floating-label input
                 LoginFloatingField(
@@ -253,7 +258,7 @@ fun LoginScreen(
                         }
                 )
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
                 // Password floating-label input with eye crossfade
                 LoginFloatingField(
@@ -321,9 +326,9 @@ fun LoginScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(4.dp))
 
-                // Gradient pill Login button
+                // Solid purple Login button
                 LoginGradientPillButton(
                     text = stringResource(R.string.action_login),
                     isLoading = isBusy,
@@ -333,11 +338,11 @@ fun LoginScreen(
                     testTag = "login_submit_button"
                 )
 
-                // Thin "or" divider with 20dp vertical spacing
+                // Thin "or" divider with compact 14dp spacing
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 20.dp)
+                        .padding(vertical = 14.dp)
                         .loginEntrance(stepIndex = 6, reducedMotion = reducedMotion),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -375,12 +380,12 @@ fun LoginScreen(
                     testTag = "login_google_error_banner"
                 )
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
-                // Bottom "New here? Create Account" (always visible above gesture / 3-button nav bar)
+                // Bottom "New here? Create Account" (always comfortably visible above nav bar)
                 Row(
                     modifier = Modifier
-                        .padding(top = 4.dp, bottom = 20.dp)
+                        .padding(top = 2.dp, bottom = 24.dp)
                         .loginEntrance(stepIndex = 8, reducedMotion = reducedMotion),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
@@ -542,13 +547,12 @@ fun RegisterScreen(
     var confirmPassword by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
 
-    val registerCanvas = Color(0xFFF7F7FA)
+    val registerCanvas = Color(0xFFFFFFFF)
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(registerCanvas)
     ) {
-        ValteSoftBottomWave(modifier = Modifier.align(Alignment.BottomCenter))
 
         Column(
             modifier = Modifier
@@ -611,7 +615,7 @@ fun RegisterScreen(
                         Icon(Icons.Outlined.PersonOutline, contentDescription = "Full name")
                     },
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(12.dp),
                     colors = valteTextFieldColors()
                 )
 
@@ -631,7 +635,7 @@ fun RegisterScreen(
                         Icon(Icons.Outlined.MailOutline, contentDescription = "Email")
                     },
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(12.dp),
                     colors = valteTextFieldColors(),
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Email,
@@ -668,7 +672,7 @@ fun RegisterScreen(
                     visualTransformation = if (passwordVisible) VisualTransformation.None
                     else PasswordVisualTransformation(),
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(12.dp),
                     colors = valteTextFieldColors(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
                 )
@@ -691,7 +695,7 @@ fun RegisterScreen(
                     visualTransformation = if (passwordVisible) VisualTransformation.None
                     else PasswordVisualTransformation(),
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(12.dp),
                     colors = valteTextFieldColors(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
                 )

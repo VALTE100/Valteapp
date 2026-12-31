@@ -10,12 +10,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -38,7 +35,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -53,7 +49,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -61,7 +56,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -94,40 +88,22 @@ private val IntegerCommaFmt = DecimalFormat("#,##0", DecimalFormatSymbols(Locale
 
 private fun formatWholeCount(value: Long): String = IntegerCommaFmt.format(value)
 
-private fun compactDenomLabel(minorValue: Long): String {
+private fun statementAmountSize(formatted: String, baseSp: Float = 13f): TextUnit {
     return when {
-        minorValue >= 100L -> (minorValue / 100L).toString()
-        else -> String.format(Locale.US, "%.2f", minorValue / 100.0)
-    }
-}
-
-private fun compactAmountSize(formatted: String, baseSp: Float = 11f): TextUnit {
-    return when {
-        formatted.length >= 15 -> (baseSp - 2.2f).coerceAtLeast(8.5f).sp
-        formatted.length >= 13 -> (baseSp - 1.5f).coerceAtLeast(9f).sp
-        formatted.length >= 11 -> (baseSp - 0.8f).coerceAtLeast(9.5f).sp
+        formatted.length >= 16 -> (baseSp - 2.0f).coerceAtLeast(10f).sp
+        formatted.length >= 14 -> (baseSp - 1.2f).coerceAtLeast(10.5f).sp
         else -> baseSp.sp
     }
 }
 
-private val SheetHeaderTint = Color(0xFFFAFAFD)
-private val SheetSubHeaderTint = Color(0xFFF3F4F8)
-private val SheetRowAlt = Color(0xFFFAFAFC)
-private val SheetAccentTint = Color(0xFFF4F0FD)
-private val SheetAccentBorder = Color(0xFFDDD3F8)
+private val StatementSubHeaderBg = Color(0xFFF6F7FA)
+private val StatementGroupTint = Color(0xFFF4F0FD)
+private val StatementGroupBorder = Color(0xFFDDD3F8)
 
-// Balanced two-column split: Bundle amounts reach millions so the left column gets slightly more width.
-private const val LEFT_COL_WEIGHT = 0.53f
-private const val RIGHT_COL_WEIGHT = 0.47f
-
-// Inner column weights for Note | Qty | Amount
-private const val BUNDLE_W_NOTE = 0.19f
-private const val BUNDLE_W_QTY = 0.19f
-private const val BUNDLE_W_AMT = 0.62f
-
-private const val PETTY_W_NOTE = 0.25f
-private const val PETTY_W_QTY = 0.21f
-private const val PETTY_W_AMT = 0.54f
+// Full-width readable statement column weights (no narrow squeezed two-column grids).
+private const val COL_DENOM_WEIGHT = 0.34f
+private const val COL_QTY_WEIGHT = 0.22f
+private const val COL_AMOUNT_WEIGHT = 0.44f
 
 /**
  * Generates a complete, cash-book-ready plain-text summary containing all 4 sections:
@@ -250,13 +226,14 @@ private fun sharePlainText(context: Context, text: String, title: String) {
 }
 
 /**
- * Compact, single-window banking Cash Book Preview showing:
- * - Left: A. Bundle Cash (all 5 denominations + subtotal) and C. Cash Book (Prev, DR, CR, Ending)
- * - Right: B. Petty Cash (all 11 denominations: BIRR & SANTIM + subtotal)
- * - Bottom bar: Total Physical Cash (and optional Difference row)
+ * Professional full-width banking reconciliation statement card.
+ * Clearly separated sections prevent narrow squeezed columns on small phones:
+ * 1. Cash Book Summary (Prev, DR, CR, Today Ending)
+ * 2. Bundle Cash Summary (all 5 denominations + Subtotal)
+ * 3. Petty Cash Summary (all 11 denominations grouped under BIRR & SANTIM + Subtotal)
+ * 4. Total Physical Cash footer (and optional Difference row)
  *
  * Every amount row can be tapped to copy its exact figure.
- * Falls back cleanly to a stacked layout only on ultra-narrow or heavily zoomed accessibility screens.
  */
 @Composable
 fun CashBookPreviewCard(
@@ -289,604 +266,482 @@ fun CashBookPreviewCard(
         onFeedback("Copied $label: $plainValue")
     }
 
-    Surface(
+    Column(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        if (showCardHeader) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "STATEMENT BREAKDOWN",
+                    fontFamily = ValteSansFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 10.5.sp,
+                    letterSpacing = 0.7.sp,
+                    color = ValteSecondaryText
+                )
+                Text(
+                    text = "Tap any row to copy",
+                    fontFamily = ValteSansFamily,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 10.5.sp,
+                    color = ValteMutedText
+                )
+            }
+        }
+
+        // Section 1: Cash Book Summary
+        StatementSectionCard(
+            title = "Cash Book Summary",
+            subtitle = "DR / CR",
+            testTag = "preview_cashbook_card"
+        ) {
+            StatementLedgerRow(
+                label = "Previous Ending Balance",
+                minorUnits = state.previousEndingBalanceMinor,
+                amountColor = ValtePrimaryText,
+                testTag = "preview_opening_row",
+                onClick = { copySingleRow("Previous Ending Balance", state.previousEndingBalanceMinor, false) }
+            )
+            HorizontalDivider(color = ValteDivider, thickness = 0.75.dp)
+            StatementLedgerRow(
+                label = "DR (+ Debit)",
+                minorUnits = state.debitMinor,
+                amountColor = if (state.debitMinor > 0L) ValteSuccessGreen else ValteMutedText,
+                signed = state.debitMinor > 0L,
+                testTag = "preview_dr_row",
+                onClick = { copySingleRow("DR", state.debitMinor, false) }
+            )
+            HorizontalDivider(color = ValteDivider, thickness = 0.75.dp)
+            StatementLedgerRow(
+                label = "CR (− Credit)",
+                minorUnits = -state.creditMinor,
+                amountColor = if (state.creditMinor > 0L) ValteErrorRed else ValteMutedText,
+                signed = state.creditMinor > 0L,
+                testTag = "preview_cr_row",
+                onClick = { copySingleRow("CR", state.creditMinor, false) }
+            )
+            HorizontalDivider(color = StatementGroupBorder, thickness = 0.75.dp)
+            StatementLedgerRow(
+                label = "Expected Cash Balance",
+                minorUnits = state.calculatedBalanceMinor,
+                amountColor = ValtePrimaryPurple,
+                backgroundColor = StatementGroupTint,
+                bold = true,
+                testTag = "preview_calculated_ending_row",
+                onClick = { copySingleRow("Expected Cash Balance", state.calculatedBalanceMinor, false) }
+            )
+        }
+
+        // Section 2: Bundle Cash Summary
+        StatementSectionCard(
+            title = "Bundle Cash",
+            subtitle = "1 bundle = 1,000 notes",
+            testTag = "preview_bundle_card"
+        ) {
+            StatementTableColumnHeader(
+                col1 = "Denomination",
+                col2 = "Bundles",
+                col3 = "Amount (ETB)"
+            )
+            BUNDLE_DENOMINATIONS.forEachIndexed { idx, denom ->
+                val bundles = state.bundleCounts[denom.minorValue] ?: 0L
+                val amt = CashCalculator.bundleTotalMinor(denom.minorValue, bundles)
+                StatementDenomRow(
+                    label = denom.label,
+                    quantity = bundles,
+                    amountMinor = amt,
+                    onClick = { copySingleRow("Bundle ${denom.label}", amt, false) }
+                )
+                if (idx < BUNDLE_DENOMINATIONS.lastIndex) {
+                    HorizontalDivider(color = ValteDivider.copy(alpha = 0.8f), thickness = 0.5.dp)
+                }
+            }
+            HorizontalDivider(color = StatementGroupBorder, thickness = 0.75.dp)
+            StatementSubtotalRow(
+                label = "Bundle Subtotal",
+                minorUnits = state.totalBundleCashMinor,
+                testTag = "preview_bundle_subtotal_row",
+                onClick = { copySingleRow("Bundle Cash Subtotal", state.totalBundleCashMinor, false) }
+            )
+        }
+
+        // Section 3: Petty Cash Summary
+        val birrDenoms = remember { PETTY_DENOMINATIONS.filter { it.minorValue >= 1_00L } }
+        val santimDenoms = remember { PETTY_DENOMINATIONS.filter { it.minorValue < 1_00L } }
+        val birrSubtotal = remember(state.pettyCounts) {
+            birrDenoms.sumOf { CashCalculator.pettyRowTotalMinor(it.minorValue, state.pettyCounts[it.minorValue] ?: 0L) }
+        }
+        val santimSubtotal = remember(state.pettyCounts) {
+            santimDenoms.sumOf { CashCalculator.pettyRowTotalMinor(it.minorValue, state.pettyCounts[it.minorValue] ?: 0L) }
+        }
+
+        StatementSectionCard(
+            title = "Petty Cash",
+            subtitle = "Notes & coins",
+            testTag = "preview_petty_card"
+        ) {
+            StatementTableColumnHeader(
+                col1 = "Denomination",
+                col2 = "Qty",
+                col3 = "Amount (ETB)"
+            )
+            StatementGroupDividerRow(label = "BIRR", subtotalMinor = birrSubtotal)
+            birrDenoms.forEachIndexed { idx, denom ->
+                val qty = state.pettyCounts[denom.minorValue] ?: 0L
+                val amt = CashCalculator.pettyRowTotalMinor(denom.minorValue, qty)
+                StatementDenomRow(
+                    label = denom.label,
+                    quantity = qty,
+                    amountMinor = amt,
+                    onClick = { copySingleRow("Petty ${denom.label}", amt, false) }
+                )
+                if (idx < birrDenoms.lastIndex) {
+                    HorizontalDivider(color = ValteDivider.copy(alpha = 0.8f), thickness = 0.5.dp)
+                }
+            }
+            StatementGroupDividerRow(label = "SANTIM", subtotalMinor = santimSubtotal)
+            santimDenoms.forEachIndexed { idx, denom ->
+                val qty = state.pettyCounts[denom.minorValue] ?: 0L
+                val amt = CashCalculator.pettyRowTotalMinor(denom.minorValue, qty)
+                StatementDenomRow(
+                    label = denom.label,
+                    quantity = qty,
+                    amountMinor = amt,
+                    onClick = { copySingleRow("Petty ${denom.label}", amt, false) }
+                )
+                if (idx < santimDenoms.lastIndex) {
+                    HorizontalDivider(color = ValteDivider.copy(alpha = 0.8f), thickness = 0.5.dp)
+                }
+            }
+            HorizontalDivider(color = StatementGroupBorder, thickness = 0.75.dp)
+            StatementSubtotalRow(
+                label = "Petty Subtotal",
+                minorUnits = state.totalPettyCashMinor,
+                testTag = "preview_petty_subtotal_row",
+                onClick = { copySingleRow("Petty Cash Subtotal", state.totalPettyCashMinor, false) }
+            )
+        }
+
+        // Section 4: Total Physical Cash (& optional Difference row for preview modal)
+        val balanced = state.isBalanced
+        val statusColor = if (balanced) ValteSuccessGreen else ValteErrorRed
+        val statusBg = if (balanced) ValteSuccessContainer else ValteErrorContainer
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            color = StatementGroupTint,
+            border = BorderStroke(1.dp, StatementGroupBorder),
+            shadowElevation = 0.dp
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(
+                            role = Role.Button,
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = ripple(color = ValtePrimaryPurple.copy(alpha = 0.12f))
+                        ) {
+                            copySingleRow("Total Physical Cash", state.physicalCashMinor, false)
+                        }
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                        .testTag("preview_total_cash_row"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.padding(end = 10.dp)) {
+                        Text(
+                            text = "TOTAL PHYSICAL CASH",
+                            fontFamily = ValteSansFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
+                            letterSpacing = 0.5.sp,
+                            color = ValtePrimaryPurple,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        Text(
+                            text = "Bundle + Petty",
+                            fontFamily = ValteSansFamily,
+                            fontSize = 10.5.sp,
+                            color = ValteSecondaryText
+                        )
+                    }
+                    SmoothEtbText(
+                        minorUnits = state.physicalCashMinor,
+                        fontSize = statementAmountSize(
+                            EtbFormatter.format(state.physicalCashMinor, includeCurrency = false),
+                            baseSp = 17f
+                        ),
+                        amountColor = ValtePrimaryText,
+                        currencyColor = ValteSecondaryText,
+                        centsColor = ValteSecondaryText,
+                        fontWeight = FontWeight.Bold,
+                        animate = false
+                    )
+                }
+
+                if (showDifferenceRow) {
+                    HorizontalDivider(color = statusColor.copy(alpha = 0.25f), thickness = 1.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(statusBg)
+                            .clickable(
+                                role = Role.Button,
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = ripple(color = statusColor.copy(alpha = 0.14f))
+                            ) {
+                                copySingleRow("Difference", state.differenceMinor, true)
+                            }
+                            .heightIn(min = 46.dp)
+                            .padding(horizontal = 14.dp, vertical = 9.dp)
+                            .testTag("preview_difference_row"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Difference",
+                            fontFamily = ValteSansFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            color = statusColor
+                        )
+                        SmoothEtbText(
+                            minorUnits = state.differenceMinor,
+                            fontSize = 15.sp,
+                            amountColor = statusColor,
+                            currencyColor = statusColor.copy(alpha = 0.8f),
+                            fontWeight = FontWeight.Bold,
+                            signed = true,
+                            animate = false,
+                            modifier = Modifier.testTag("reconciliation_difference_text")
+                        )
+                    }
+                }
+            }
+        }
+
+        if (showActionButtons) {
+            CashBookActionButtons(
+                justCopiedAll = justCopiedAll,
+                primaryCopy = true,
+                onCopyAll = {
+                    copyCashBookSlip(context, state, onFeedback)
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    justCopiedAll = true
+                },
+                onShare = { shareCashBookSlip(context, state) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatementSectionCard(
+    title: String,
+    subtitle: String,
+    testTag: String,
+    content: @Composable () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(testTag),
+        shape = RoundedCornerShape(12.dp),
         color = ValteSurface,
         border = BorderStroke(1.dp, ValteLavenderBorder),
         shadowElevation = 0.dp
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            if (showCardHeader) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(SheetHeaderTint)
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "CASH BOOK SUMMARY",
-                        fontFamily = ValteSansFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 10.5.sp,
-                        letterSpacing = 0.7.sp,
-                        color = ValtePrimaryPurple,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                    Text(
-                        text = "Tap any row to copy",
-                        fontFamily = ValteSansFamily,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 10.5.sp,
-                        color = ValteMutedText,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
-                HorizontalDivider(color = ValteDivider, thickness = 1.dp)
-            }
-
-            CompactCashBookBody(
-                state = state,
-                showDifferenceRow = showDifferenceRow,
-                onCopyAmount = copySingleRow
-            )
-
-            if (showActionButtons) {
-                HorizontalDivider(color = ValteDivider, thickness = 1.dp)
-                CashBookActionButtons(
-                    justCopiedAll = justCopiedAll,
-                    primaryCopy = true,
-                    onCopyAll = {
-                        copyCashBookSlip(context, state, onFeedback)
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        justCopiedAll = true
-                    },
-                    onShare = { shareCashBookSlip(context, state) },
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun CompactCashBookBody(
-    state: ValteUiState,
-    showDifferenceRow: Boolean,
-    onCopyAmount: (label: String, minor: Long, signed: Boolean) -> Unit
-) {
-    val fontScale = LocalDensity.current.fontScale
-    val balanced = state.isBalanced
-    val statusColor = if (balanced) ValteSuccessGreen else ValteErrorRed
-    val statusBg = if (balanced) ValteSuccessContainer else ValteErrorContainer
-
-    Column(modifier = Modifier.fillMaxWidth()) {
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val useTwoColumn = maxWidth >= 312.dp && fontScale <= 1.3f
-
-            if (useTwoColumn) {
-                // Single-window balanced 2-column ledger:
-                // Left = Bundle (5 rows + subtotal) + Cash Book (Prev / DR / CR / Ending) ≈ 333dp
-                // Right = Petty (11 rows + subtotal) ≈ 333dp
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(IntrinsicSize.Min)
-                ) {
-                    Column(modifier = Modifier.weight(LEFT_COL_WEIGHT)) {
-                        BundleCompactSection(
-                            state = state,
-                            onCopyAmount = onCopyAmount,
-                            rowHeight = 26.dp,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        HorizontalDivider(color = SheetAccentBorder, thickness = 1.dp)
-                        CashBookLedgerSection(
-                            state = state,
-                            onCopyAmount = onCopyAmount,
-                            rowHeight = 28.dp,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f, fill = true)
-                        )
-                    }
-
-                    VerticalDivider(
-                        color = ValteDivider,
-                        thickness = 1.dp,
-                        modifier = Modifier.fillMaxHeight()
-                    )
-
-                    PettyCompactSection(
-                        state = state,
-                        onCopyAmount = onCopyAmount,
-                        rowHeight = 24.dp,
-                        modifier = Modifier
-                            .weight(RIGHT_COL_WEIGHT)
-                            .fillMaxHeight()
-                    )
-                }
-            } else {
-                // Accessibility / ultra-narrow fallback stacked layout (still compact)
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    BundleCompactSection(
-                        state = state,
-                        onCopyAmount = onCopyAmount,
-                        rowHeight = 30.dp,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    HorizontalDivider(color = SheetAccentBorder, thickness = 1.dp)
-                    PettyCompactSection(
-                        state = state,
-                        onCopyAmount = onCopyAmount,
-                        rowHeight = 28.dp,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    HorizontalDivider(color = SheetAccentBorder, thickness = 1.dp)
-                    CashBookLedgerSection(
-                        state = state,
-                        onCopyAmount = onCopyAmount,
-                        rowHeight = 32.dp,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
-        }
-
-        // Full-width Total Physical Cash footer band
-        HorizontalDivider(color = SheetAccentBorder, thickness = 1.dp)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(SheetAccentTint)
-                .clickable(
-                    role = Role.Button,
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = ripple(color = ValtePrimaryPurple.copy(alpha = 0.12f))
-                ) {
-                    onCopyAmount("Total Physical Cash", state.physicalCashMinor, false)
-                }
-                .heightIn(min = 48.dp)
-                .padding(horizontal = 12.dp, vertical = 7.dp)
-                .testTag("preview_total_cash_row"),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.padding(end = 8.dp)) {
-                Text(
-                    text = "TOTAL PHYSICAL CASH",
-                    fontFamily = ValteSansFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 10.5.sp,
-                    letterSpacing = 0.5.sp,
-                    color = ValtePrimaryPurple,
-                    maxLines = 1,
-                    softWrap = false
-                )
-                Text(
-                    text = "Bundle + Petty",
-                    fontFamily = ValteSansFamily,
-                    fontWeight = FontWeight.Normal,
-                    fontSize = 10.sp,
-                    color = ValteSecondaryText,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                val totalStr = EtbFormatter.format(state.physicalCashMinor, includeCurrency = false)
-                SmoothEtbText(
-                    minorUnits = state.physicalCashMinor,
-                    fontSize = compactAmountSize(totalStr, baseSp = 17f),
-                    amountColor = ValtePrimaryText,
-                    currencyColor = ValteSecondaryText,
-                    centsColor = ValteSecondaryText,
-                    fontWeight = FontWeight.Bold
-                )
-                Icon(
-                    imageVector = Icons.Outlined.ContentCopy,
-                    contentDescription = "Copy Total Physical Cash",
-                    tint = ValtePrimaryPurple.copy(alpha = 0.7f),
-                    modifier = Modifier.size(13.dp)
-                )
-            }
-        }
-
-        if (showDifferenceRow) {
-            HorizontalDivider(color = statusColor.copy(alpha = 0.22f), thickness = 1.dp)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(statusBg)
-                    .clickable(
-                        role = Role.Button,
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = ripple(color = statusColor.copy(alpha = 0.14f))
-                    ) {
-                        onCopyAmount("Difference", state.differenceMinor, true)
-                    }
-                    .heightIn(min = 48.dp)
-                    .padding(horizontal = 12.dp, vertical = 7.dp)
-                    .testTag("preview_difference_row"),
+                    .background(ValteSurface)
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Difference",
+                    text = title,
                     fontFamily = ValteSansFamily,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 12.5.sp,
-                    color = statusColor,
+                    fontSize = 13.sp,
+                    color = ValtePrimaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    fontFamily = ValteSansFamily,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 11.sp,
+                    color = ValteMutedText,
                     maxLines = 1,
                     softWrap = false
                 )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    SmoothEtbText(
-                        minorUnits = state.differenceMinor,
-                        fontSize = 14.5.sp,
-                        amountColor = statusColor,
-                        currencyColor = statusColor.copy(alpha = 0.8f),
-                        fontWeight = FontWeight.Bold,
-                        signed = true,
-                        modifier = Modifier.testTag("reconciliation_difference_text")
-                    )
-                    Icon(
-                        imageVector = Icons.Outlined.ContentCopy,
-                        contentDescription = "Copy Difference",
-                        tint = statusColor.copy(alpha = 0.75f),
-                        modifier = Modifier.size(13.dp)
-                    )
-                }
             }
+            HorizontalDivider(color = ValteDivider, thickness = 1.dp)
+            content()
         }
     }
 }
 
 @Composable
-private fun BundleCompactSection(
-    state: ValteUiState,
-    onCopyAmount: (label: String, minor: Long, signed: Boolean) -> Unit,
-    rowHeight: Dp,
-    modifier: Modifier = Modifier
+private fun StatementTableColumnHeader(
+    col1: String,
+    col2: String,
+    col3: String
 ) {
-    Column(modifier = modifier) {
-        SectionMicroHeader(
-            title = "BUNDLE CASH",
-            trailing = "1 bdl = 1k",
-            startPad = 9.dp,
-            endPad = 7.dp
-        )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(18.dp)
-                .background(SheetSubHeaderTint)
-                .padding(start = 9.dp, end = 7.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            MicroHeaderCell("Note", Modifier.weight(BUNDLE_W_NOTE), TextAlign.Start)
-            MicroHeaderCell("Qty", Modifier.weight(BUNDLE_W_QTY), TextAlign.Center)
-            MicroHeaderCell("ETB", Modifier.weight(BUNDLE_W_AMT), TextAlign.End)
-        }
-        HorizontalDivider(color = ValteDivider, thickness = 0.75.dp)
-
-        BUNDLE_DENOMINATIONS.forEachIndexed { idx, denom ->
-            val bundles = state.bundleCounts[denom.minorValue] ?: 0L
-            val amt = CashCalculator.bundleTotalMinor(denom.minorValue, bundles)
-            CompactDenomRow(
-                noteLabel = compactDenomLabel(denom.minorValue),
-                quantity = bundles,
-                amountMinor = amt,
-                noteWeight = BUNDLE_W_NOTE,
-                qtyWeight = BUNDLE_W_QTY,
-                amtWeight = BUNDLE_W_AMT,
-                alternate = idx % 2 == 1,
-                rowHeight = rowHeight,
-                startPad = 9.dp,
-                endPad = 7.dp,
-                onClick = { onCopyAmount("Bundle ${denom.label}", amt, false) }
-            )
-            if (idx < BUNDLE_DENOMINATIONS.lastIndex) {
-                HorizontalDivider(color = ValteDivider.copy(alpha = 0.65f), thickness = 0.5.dp)
-            }
-        }
-
-        HorizontalDivider(color = SheetAccentBorder, thickness = 0.75.dp)
-        CompactSubtotalRow(
-            label = "Subtotal",
-            minorUnits = state.totalBundleCashMinor,
-            startPad = 9.dp,
-            endPad = 7.dp,
-            testTag = "preview_bundle_subtotal_row",
-            onClick = { onCopyAmount("Bundle Cash Subtotal", state.totalBundleCashMinor, false) }
-        )
-    }
-}
-
-@Composable
-private fun PettyCompactSection(
-    state: ValteUiState,
-    onCopyAmount: (label: String, minor: Long, signed: Boolean) -> Unit,
-    rowHeight: Dp,
-    modifier: Modifier = Modifier
-) {
-    Column(modifier = modifier) {
-        SectionMicroHeader(
-            title = "PETTY CASH",
-            trailing = "Birr · Santim",
-            startPad = 7.dp,
-            endPad = 9.dp
-        )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(18.dp)
-                .background(SheetSubHeaderTint)
-                .padding(start = 7.dp, end = 9.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            MicroHeaderCell("Note", Modifier.weight(PETTY_W_NOTE), TextAlign.Start)
-            MicroHeaderCell("Qty", Modifier.weight(PETTY_W_QTY), TextAlign.Center)
-            MicroHeaderCell("ETB", Modifier.weight(PETTY_W_AMT), TextAlign.End)
-        }
-        HorizontalDivider(color = ValteDivider, thickness = 0.75.dp)
-
-        Column(modifier = Modifier.weight(1f, fill = false)) {
-            PETTY_DENOMINATIONS.forEachIndexed { idx, denom ->
-                val qty = state.pettyCounts[denom.minorValue] ?: 0L
-                val amt = CashCalculator.pettyRowTotalMinor(denom.minorValue, qty)
-                val isFirstSantim = denom.minorValue < 1_00L &&
-                    (idx > 0 && PETTY_DENOMINATIONS[idx - 1].minorValue >= 1_00L)
-
-                if (isFirstSantim) {
-                    HorizontalDivider(color = SheetAccentBorder, thickness = 1.25.dp)
-                }
-
-                CompactDenomRow(
-                    noteLabel = compactDenomLabel(denom.minorValue),
-                    quantity = qty,
-                    amountMinor = amt,
-                    noteWeight = PETTY_W_NOTE,
-                    qtyWeight = PETTY_W_QTY,
-                    amtWeight = PETTY_W_AMT,
-                    alternate = idx % 2 == 1,
-                    rowHeight = rowHeight,
-                    startPad = 7.dp,
-                    endPad = 9.dp,
-                    onClick = { onCopyAmount("Petty ${denom.label}", amt, false) }
-                )
-
-                val nextIsSantim = idx < PETTY_DENOMINATIONS.lastIndex &&
-                    denom.minorValue >= 1_00L &&
-                    PETTY_DENOMINATIONS[idx + 1].minorValue < 1_00L
-                if (idx < PETTY_DENOMINATIONS.lastIndex && !nextIsSantim) {
-                    HorizontalDivider(color = ValteDivider.copy(alpha = 0.65f), thickness = 0.5.dp)
-                }
-            }
-        }
-
-        HorizontalDivider(color = SheetAccentBorder, thickness = 0.75.dp)
-        CompactSubtotalRow(
-            label = "Subtotal",
-            minorUnits = state.totalPettyCashMinor,
-            startPad = 7.dp,
-            endPad = 9.dp,
-            testTag = "preview_petty_subtotal_row",
-            onClick = { onCopyAmount("Petty Cash Subtotal", state.totalPettyCashMinor, false) }
-        )
-    }
-}
-
-@Composable
-private fun CashBookLedgerSection(
-    state: ValteUiState,
-    onCopyAmount: (label: String, minor: Long, signed: Boolean) -> Unit,
-    rowHeight: Dp,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.SpaceBetween
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(26.dp)
+            .background(StatementSubHeaderBg)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            SectionMicroHeader(
-                title = "CASH BOOK",
-                trailing = "DR / CR",
-                startPad = 9.dp,
-                endPad = 7.dp
-            )
-            HorizontalDivider(color = ValteDivider, thickness = 0.75.dp)
-
-            CompactLedgerRow(
-                label = "Prev.",
-                minorUnits = state.previousEndingBalanceMinor,
-                amountColor = ValtePrimaryText,
-                rowHeight = rowHeight,
-                testTag = "preview_opening_row",
-                onClick = { onCopyAmount("Previous Ending Balance", state.previousEndingBalanceMinor, false) }
-            )
-            HorizontalDivider(color = ValteDivider.copy(alpha = 0.65f), thickness = 0.5.dp)
-
-            CompactLedgerRow(
-                label = "DR (+)",
-                minorUnits = state.debitMinor,
-                amountColor = if (state.debitMinor > 0L) ValteSuccessGreen else ValteMutedText,
-                signed = state.debitMinor > 0L,
-                rowHeight = rowHeight,
-                testTag = "preview_dr_row",
-                onClick = { onCopyAmount("DR", state.debitMinor, false) }
-            )
-            HorizontalDivider(color = ValteDivider.copy(alpha = 0.65f), thickness = 0.5.dp)
-
-            CompactLedgerRow(
-                label = "CR (-)",
-                minorUnits = -state.creditMinor,
-                amountColor = if (state.creditMinor > 0L) ValteErrorRed else ValteMutedText,
-                signed = state.creditMinor > 0L,
-                rowHeight = rowHeight,
-                testTag = "preview_cr_row",
-                onClick = { onCopyAmount("CR", state.creditMinor, false) }
-            )
-        }
-
-        Column(modifier = Modifier.fillMaxWidth()) {
-            HorizontalDivider(color = SheetAccentBorder, thickness = 0.75.dp)
-            CompactLedgerRow(
-                label = "Ending",
-                minorUnits = state.calculatedBalanceMinor,
-                amountColor = ValtePrimaryPurple,
-                highlightBg = SheetAccentTint,
-                bold = true,
-                rowHeight = 28.dp,
-                testTag = "preview_calculated_ending_row",
-                onClick = { onCopyAmount("Today Ending Balance", state.calculatedBalanceMinor, false) }
-            )
-        }
+        Text(
+            text = col1,
+            fontFamily = ValteSansFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 10.5.sp,
+            color = ValteSecondaryText,
+            modifier = Modifier.weight(COL_DENOM_WEIGHT),
+            maxLines = 1
+        )
+        Text(
+            text = col2,
+            fontFamily = ValteSansFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 10.5.sp,
+            color = ValteSecondaryText,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.weight(COL_QTY_WEIGHT),
+            maxLines = 1
+        )
+        Text(
+            text = col3,
+            fontFamily = ValteSansFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 10.5.sp,
+            color = ValteSecondaryText,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(COL_AMOUNT_WEIGHT),
+            maxLines = 1
+        )
     }
+    HorizontalDivider(color = ValteDivider, thickness = 0.75.dp)
 }
 
 @Composable
-private fun SectionMicroHeader(
-    title: String,
-    trailing: String,
-    startPad: Dp,
-    endPad: Dp
+private fun StatementGroupDividerRow(
+    label: String,
+    subtotalMinor: Long
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(22.dp)
-            .background(ValteSurface)
-            .padding(start = startPad, end = endPad),
+            .background(StatementGroupTint)
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
-            text = title,
+            text = label,
             fontFamily = ValteSansFamily,
             fontWeight = FontWeight.Bold,
             fontSize = 9.5.sp,
-            letterSpacing = 0.5.sp,
+            letterSpacing = 0.7.sp,
             color = ValtePrimaryPurple,
-            maxLines = 1,
-            softWrap = false
+            maxLines = 1
         )
         Text(
-            text = trailing,
+            text = "ETB ${EtbFormatter.format(subtotalMinor, includeCurrency = false)}",
             fontFamily = ValteSansFamily,
-            fontWeight = FontWeight.Medium,
-            fontSize = 9.sp,
-            color = ValteMutedText,
-            maxLines = 1,
-            softWrap = false
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 10.sp,
+            color = ValtePrimaryPurple.copy(alpha = 0.85f),
+            style = TextStyle(fontFeatureSettings = "tnum"),
+            maxLines = 1
         )
     }
+    HorizontalDivider(color = StatementGroupBorder, thickness = 0.75.dp)
 }
 
 @Composable
-private fun MicroHeaderCell(
-    text: String,
-    modifier: Modifier,
-    textAlign: TextAlign
-) {
-    Text(
-        text = text,
-        fontFamily = ValteSansFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 9.5.sp,
-        color = ValteSecondaryText,
-        textAlign = textAlign,
-        maxLines = 1,
-        softWrap = false,
-        modifier = modifier
-    )
-}
-
-@Composable
-private fun CompactDenomRow(
-    noteLabel: String,
+private fun StatementDenomRow(
+    label: String,
     quantity: Long,
     amountMinor: Long,
-    noteWeight: Float,
-    qtyWeight: Float,
-    amtWeight: Float,
-    alternate: Boolean,
-    rowHeight: Dp,
-    startPad: Dp,
-    endPad: Dp,
     onClick: () -> Unit
 ) {
     val active = amountMinor > 0L
-    val formatted = EtbFormatter.format(amountMinor, includeCurrency = false)
+    val formattedAmt = EtbFormatter.format(amountMinor, includeCurrency = false)
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(rowHeight)
-            .background(if (alternate) SheetRowAlt else ValteSurface)
+            .heightIn(min = 32.dp)
             .clickable(
                 role = Role.Button,
                 interactionSource = remember { MutableInteractionSource() },
-                indication = ripple(color = ValtePrimaryPurple.copy(alpha = 0.09f)),
+                indication = ripple(color = ValtePrimaryPurple.copy(alpha = 0.08f)),
                 onClick = onClick
             )
-            .padding(start = startPad, end = endPad),
+            .padding(horizontal = 14.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = noteLabel,
+            text = label,
             fontFamily = ValteSansFamily,
-            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-            fontSize = 11.sp,
+            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+            fontSize = 12.5.sp,
             color = if (active) ValtePrimaryText else ValteSecondaryText,
             style = TextStyle(fontFeatureSettings = "tnum"),
             maxLines = 1,
-            softWrap = false,
-            modifier = Modifier.weight(noteWeight)
+            modifier = Modifier.weight(COL_DENOM_WEIGHT)
         )
         Text(
             text = if (quantity > 0L) formatWholeCount(quantity) else "—",
             fontFamily = ValteSansFamily,
             fontWeight = if (quantity > 0L) FontWeight.SemiBold else FontWeight.Normal,
-            fontSize = 10.5.sp,
+            fontSize = 12.5.sp,
             color = if (quantity > 0L) ValtePrimaryText else ValteMutedText,
             textAlign = TextAlign.Center,
             style = TextStyle(fontFeatureSettings = "tnum"),
             maxLines = 1,
-            softWrap = false,
-            modifier = Modifier.weight(qtyWeight)
+            modifier = Modifier.weight(COL_QTY_WEIGHT)
         )
         Text(
-            text = formatted,
+            text = formattedAmt,
             fontFamily = ValteSansFamily,
             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-            fontSize = compactAmountSize(formatted, baseSp = 10.8f),
+            fontSize = statementAmountSize(formattedAmt, baseSp = 12.5f),
             color = if (active) ValtePrimaryText else ValteMutedText,
             textAlign = TextAlign.End,
             style = TextStyle(fontFeatureSettings = "tnum"),
             maxLines = 1,
             softWrap = false,
-            modifier = Modifier.weight(amtWeight)
+            modifier = Modifier.weight(COL_AMOUNT_WEIGHT)
         )
     }
 }
 
 @Composable
-private fun CompactSubtotalRow(
+private fun StatementSubtotalRow(
     label: String,
     minorUnits: Long,
-    startPad: Dp,
-    endPad: Dp,
     testTag: String,
     onClick: () -> Unit
 ) {
@@ -894,15 +749,15 @@ private fun CompactSubtotalRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(28.dp)
-            .background(SheetHeaderTint)
+            .heightIn(min = 36.dp)
+            .background(StatementSubHeaderBg)
             .clickable(
                 role = Role.Button,
                 interactionSource = remember { MutableInteractionSource() },
-                indication = ripple(color = ValtePrimaryPurple.copy(alpha = 0.1f)),
+                indication = ripple(color = ValtePrimaryPurple.copy(alpha = 0.09f)),
                 onClick = onClick
             )
-            .padding(start = startPad, end = endPad)
+            .padding(horizontal = 14.dp, vertical = 7.dp)
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
@@ -911,16 +766,15 @@ private fun CompactSubtotalRow(
             text = label,
             fontFamily = ValteSansFamily,
             fontWeight = FontWeight.Bold,
-            fontSize = 10.5.sp,
+            fontSize = 12.5.sp,
             color = ValtePrimaryText,
-            maxLines = 1,
-            softWrap = false
+            maxLines = 1
         )
         Text(
-            text = formatted,
+            text = "ETB $formatted",
             fontFamily = ValteSansFamily,
             fontWeight = FontWeight.Bold,
-            fontSize = compactAmountSize(formatted, baseSp = 11.2f),
+            fontSize = statementAmountSize(formatted, baseSp = 13f),
             color = ValtePrimaryText,
             style = TextStyle(fontFeatureSettings = "tnum"),
             maxLines = 1,
@@ -930,35 +784,34 @@ private fun CompactSubtotalRow(
 }
 
 @Composable
-private fun CompactLedgerRow(
+private fun StatementLedgerRow(
     label: String,
     minorUnits: Long,
     amountColor: Color,
-    rowHeight: Dp,
     testTag: String,
-    highlightBg: Color = ValteSurface,
+    backgroundColor: Color = ValteSurface,
     bold: Boolean = false,
     signed: Boolean = false,
     onClick: () -> Unit
 ) {
     val formatted = if (signed) {
-        EtbFormatter.formatSigned(minorUnits, includeCurrency = false)
+        EtbFormatter.formatSigned(minorUnits, includeCurrency = true)
     } else {
-        EtbFormatter.format(minorUnits, includeCurrency = false)
+        EtbFormatter.format(minorUnits, includeCurrency = true)
     }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(rowHeight)
-            .background(highlightBg)
+            .heightIn(min = 38.dp)
+            .background(backgroundColor)
             .clickable(
                 role = Role.Button,
                 interactionSource = remember { MutableInteractionSource() },
-                indication = ripple(color = ValtePrimaryPurple.copy(alpha = 0.1f)),
+                indication = ripple(color = ValtePrimaryPurple.copy(alpha = 0.09f)),
                 onClick = onClick
             )
-            .padding(start = 9.dp, end = 7.dp)
+            .padding(horizontal = 14.dp, vertical = 8.dp)
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
@@ -967,17 +820,17 @@ private fun CompactLedgerRow(
             text = label,
             fontFamily = ValteSansFamily,
             fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium,
-            fontSize = if (bold) 11.sp else 10.5.sp,
+            fontSize = 12.5.sp,
             color = if (bold) ValtePrimaryPurple else ValteSecondaryText,
             maxLines = 1,
-            softWrap = false,
-            modifier = Modifier.padding(end = 4.dp)
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false).padding(end = 10.dp)
         )
         Text(
             text = formatted,
             fontFamily = ValteSansFamily,
             fontWeight = if (bold) FontWeight.Bold else FontWeight.SemiBold,
-            fontSize = compactAmountSize(formatted, baseSp = if (bold) 11.5f else 10.8f),
+            fontSize = statementAmountSize(formatted, baseSp = if (bold) 13.5f else 13f),
             color = amountColor,
             style = TextStyle(fontFeatureSettings = "tnum"),
             textAlign = TextAlign.End,
@@ -1006,7 +859,7 @@ internal fun CashBookActionButtons(
     }
     val copyBorder = when {
         justCopiedAll || primaryCopy -> null
-        else -> BorderStroke(1.dp, SheetAccentBorder)
+        else -> BorderStroke(1.dp, StatementGroupBorder)
     }
 
     Row(
@@ -1096,9 +949,8 @@ internal fun CashBookActionButtons(
 }
 
 /**
- * Single-window Cash Book Preview modal sheet opened from Daily Calculation or Cash Counting.
- * Displays Bundle Cash, Petty Cash, DR/CR Cash Book, Total Physical Cash, and Difference together
- * with Copy All & Share actions at the bottom.
+ * Cash Book Preview modal sheet opened from Daily Calculation or Cash Counting.
+ * Reuses the clean full-width banking statement layout with sticky header and action bar.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1128,7 +980,7 @@ fun CashBookPreviewSheet(
         sheetState = sheetState,
         containerColor = ValteSurface,
         dragHandle = null,
-        shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
+        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
     ) {
         Column(
             modifier = Modifier
@@ -1136,7 +988,6 @@ fun CashBookPreviewSheet(
                 .background(ValteSurface)
                 .navigationBarsPadding()
         ) {
-            // Subtle drag pill
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1151,11 +1002,10 @@ fun CashBookPreviewSheet(
                 )
             }
 
-            // Compact sticky header
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 6.dp),
+                    .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -1208,20 +1058,19 @@ fun CashBookPreviewSheet(
 
             HorizontalDivider(color = ValteDivider, thickness = 1.dp)
 
-            // Scroll safety net only for ultra-small windows / large font scales
             Column(
                 modifier = Modifier
                     .weight(1f, fill = false)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
             ) {
                 CashBookPreviewCard(
                     state = state,
                     onFeedback = onFeedback,
-                    showCardHeader = true,
+                    showCardHeader = false,
                     showDifferenceRow = true,
-                    showActionButtons = false,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
+                    showActionButtons = false
                 )
             }
 

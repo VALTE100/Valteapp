@@ -518,7 +518,8 @@ fun ValteCurvedHeader(
 }
 
 /**
- * Auth header with sweeping dual-layer curved purple-violet wave, geometric accents, and VALTE lockup.
+ * Clean, minimalist fintech purple brand header for authentication screens.
+ * No decorative dots or concentric rings; maximizes vertical space for form fields.
  */
 @Composable
 fun ValteAuthWaveHeader(
@@ -529,76 +530,30 @@ fun ValteAuthWaveHeader(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(statusTop + 148.dp)
+            .height(statusTop + 108.dp)
             .background(bottomColor)
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
-            val backWave = Path().apply {
+            val headerPath = Path().apply {
                 moveTo(0f, 0f)
                 lineTo(w, 0f)
-                lineTo(w, h * 0.87f)
-                cubicTo(
-                    w * 0.70f, h * 1.07f,
-                    w * 0.28f, h * 0.69f,
-                    0f, h * 0.92f
+                lineTo(w, h - 18.dp.toPx())
+                quadraticTo(
+                    w * 0.5f, h + 6.dp.toPx(),
+                    0f, h - 18.dp.toPx()
                 )
                 close()
             }
-            drawPath(backWave, color = ValteSecondaryPurple.copy(alpha = 0.14f))
-
-            val wave = Path().apply {
-                moveTo(0f, 0f)
-                lineTo(w, 0f)
-                lineTo(w, h * 0.80f)
-                cubicTo(
-                    w * 0.72f, h * 1.01f,
-                    w * 0.28f, h * 0.62f,
-                    0f, h * 0.86f
-                )
-                close()
-            }
-            drawPath(
-                path = wave,
-                brush = Brush.linearGradient(
-                    colors = listOf(ValteGradientStart, ValtePrimaryPurple, ValteGradientEnd),
-                    start = Offset.Zero,
-                    end = Offset(w, h)
-                )
-            )
-            drawCircle(
-                color = Color.White.copy(alpha = 0.08f),
-                radius = w * 0.34f,
-                center = Offset(w * 0.90f, h * 0.18f)
-            )
-            drawCircle(
-                color = Color.White.copy(alpha = 0.10f),
-                radius = w * 0.22f,
-                center = Offset(w * 0.90f, h * 0.18f),
-                style = Stroke(width = 1.5f)
-            )
-            drawCircle(
-                color = Color.White.copy(alpha = 0.06f),
-                radius = w * 0.24f,
-                center = Offset(w * 0.10f, h * 0.68f)
-            )
-            drawDotMatrix(
-                originX = w * 0.08f,
-                originY = h * 0.22f,
-                columns = 5,
-                rows = 3,
-                spacing = 15.dp.toPx(),
-                radius = 1.5.dp.toPx(),
-                color = Color.White.copy(alpha = 0.22f)
-            )
+            drawPath(path = headerPath, color = ValtePrimaryPurple)
         }
         ValteBrandLockup(
             modifier = Modifier
                 .align(Alignment.Center)
                 .padding(top = statusTop * 0.6f, bottom = 10.dp),
-            iconSize = 36.dp,
-            fontSizeSp = 28f,
+            iconSize = 30.dp,
+            fontSizeSp = 24f,
             lightMode = true
         )
     }

@@ -117,21 +117,21 @@ fun SettingsScreen(
                 modifier = Modifier
                     .widthIn(max = 560.dp)
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 20.dp)
+                    .padding(horizontal = 16.dp, vertical = 16.dp)
             ) {
                 Text(
                     text = "APPLICATION",
                     fontFamily = ValteSansFamily,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp,
+                    fontSize = 11.sp,
                     letterSpacing = 0.8.sp,
                     color = SettingsTokens.TextSecondary,
                     modifier = Modifier
-                        .padding(start = 4.dp, bottom = 10.dp)
+                        .padding(start = 4.dp, bottom = 8.dp)
                         .semantics { heading() }
                 )
 
-                val cardShape = RoundedCornerShape(16.dp)
+                val cardShape = RoundedCornerShape(12.dp)
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()

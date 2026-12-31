@@ -353,7 +353,7 @@ private fun OpeningBalanceCard(
             .semantics(mergeDescendants = true) {
                 contentDescription = announcedAmount
             },
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         color = HomeTokens.CardSurface,
         border = BorderStroke(1.dp, HomeTokens.CardBorder),
         shadowElevation = 0.dp,
