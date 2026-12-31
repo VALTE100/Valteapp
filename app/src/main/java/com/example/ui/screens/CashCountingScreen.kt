@@ -260,9 +260,7 @@ fun CashCountingScreen(
                 CashCountingStep.PETTY -> {
                     CountingInfoLine(
                         leftText = "${state.branchName} · $formattedDate",
-                        rightText = "BIRR ${EtbFormatter.format(birrSubtotalMinor, false)} · SANTIM ${
-                            EtbFormatter.format(santimSubtotalMinor, false)
-                        }"
+                        rightText = "${PETTY_DENOMINATIONS.size} denominations"
                     )
                 }
             }
@@ -358,8 +356,9 @@ fun CashCountingScreen(
                                     .background(CountingTokens.Background)
                             ) {
                                 val tableHeaderHeight = 30.dp
-                                val totalDividerHeight = 1.5.dp + (0.75.dp * (PETTY_DENOMINATIONS.size - 1))
-                                val availableForRows = (maxHeight - tableHeaderHeight - totalDividerHeight)
+                                val groupHeadersHeight = 40.dp // 20dp BIRR + 20dp SANTIM
+                                val totalDividerHeight = 0.75.dp * (PETTY_DENOMINATIONS.size - 2)
+                                val availableForRows = (maxHeight - tableHeaderHeight - groupHeadersHeight - totalDividerHeight)
                                     .coerceAtLeast(0.dp)
 
                                 // Snapshot available height while the keyboard is closed so opening the keyboard
@@ -372,10 +371,10 @@ fun CashCountingScreen(
                                 }
 
                                 val closedRowHeight = (lastClosedAvailable / PETTY_DENOMINATIONS.size)
-                                    .coerceIn(36.dp, 54.dp)
+                                    .coerceIn(34.dp, 50.dp)
                                 val rowHeight = if (isKeyboardOpen) 46.dp else closedRowHeight
-                                val isCompact = rowHeight < 44.dp
-                                val inputHeight = (rowHeight - 9.dp).coerceIn(28.dp, 38.dp)
+                                val isCompact = rowHeight < 42.dp
+                                val inputHeight = (rowHeight - 8.dp).coerceIn(27.dp, 36.dp)
 
                                 LazyColumn(
                                     state = pettyListState,
@@ -389,15 +388,73 @@ fun CashCountingScreen(
                                             amountLabel = step.amountColumnLabel
                                         )
                                     }
+                                    item(key = "petty_group_birr") {
+                                        CountingGroupHeaderRow(
+                                            groupLabel = "BIRR NOTES & COINS",
+                                            subtotalMinor = birrSubtotalMinor
+                                        )
+                                    }
                                     itemsIndexed(
-                                        items = PETTY_DENOMINATIONS,
+                                        items = PETTY_DENOMINATIONS.take(birrCount),
                                         key = { _, denom -> "petty_${denom.minorValue}" }
                                     ) { idx, denom ->
                                         val count = state.pettyCounts[denom.minorValue] ?: 0L
                                         val rowTotal = CashCalculator.pettyRowTotalMinor(denom.minorValue, count)
+                                        // LazyColumn indices: 0=columns, 1=BIRR header, 2..birrCount+1=BIRR rows
+                                        val listItemIndex = idx + 2
+                                        val isEndOfBirr = idx == birrCount - 1
+
+                                        CountingRowItem(
+                                            denomination = denom,
+                                            count = count,
+                                            rowTotalMinor = rowTotal,
+                                            unitLabel = "quantity",
+                                            maxDigits = 7,
+                                            isLastRow = false,
+                                            focusRequester = pettyRequesters[idx],
+                                            onFocused = { focusedPettyItemIndex = listItemIndex },
+                                            onNextOrDone = {
+                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                val nextDenomIdx = idx + 1
+                                                // If crossing into SANTIM, skip over the SANTIM header index (+1)
+                                                val nextListIdx = if (isEndOfBirr) listItemIndex + 2 else listItemIndex + 1
+                                                focusedPettyItemIndex = nextListIdx
+                                                focusRowSafely(
+                                                    pettyListState,
+                                                    nextListIdx,
+                                                    pettyRequesters[nextDenomIdx]
+                                                )
+                                            },
+                                            onValueChange = { onUpdatePettyCount(denom.minorValue, it) },
+                                            inputTag = "petty_input_${denom.shortLabel}",
+                                            inputHeight = inputHeight,
+                                            compactMode = isCompact,
+                                            alternateBackground = false,
+                                            modifier = Modifier.height(rowHeight)
+                                        )
+                                        if (!isEndOfBirr) {
+                                            HorizontalDivider(
+                                                color = CountingTokens.Divider,
+                                                thickness = 0.75.dp
+                                            )
+                                        }
+                                    }
+                                    item(key = "petty_group_santim") {
+                                        CountingGroupHeaderRow(
+                                            groupLabel = "SANTIM COINS",
+                                            subtotalMinor = santimSubtotalMinor
+                                        )
+                                    }
+                                    itemsIndexed(
+                                        items = PETTY_DENOMINATIONS.drop(birrCount),
+                                        key = { _, denom -> "petty_${denom.minorValue}" }
+                                    ) { localIdx, denom ->
+                                        val idx = birrCount + localIdx
+                                        val count = state.pettyCounts[denom.minorValue] ?: 0L
+                                        val rowTotal = CashCalculator.pettyRowTotalMinor(denom.minorValue, count)
                                         val isLast = idx == PETTY_DENOMINATIONS.lastIndex
-                                        val isGroupBoundary = idx == birrCount - 1
-                                        val listItemIndex = idx + 1
+                                        // LazyColumn indices: 0=cols, 1=BIRR hdr, 2..birrCount+1=BIRR, birrCount+2=SANTIM hdr, birrCount+3..=SANTIM
+                                        val listItemIndex = birrCount + 3 + localIdx
 
                                         CountingRowItem(
                                             denomination = denom,
@@ -427,17 +484,13 @@ fun CashCountingScreen(
                                             inputTag = "petty_input_${denom.shortLabel}",
                                             inputHeight = inputHeight,
                                             compactMode = isCompact,
-                                            alternateBackground = idx % 2 == 1,
+                                            alternateBackground = false,
                                             modifier = Modifier.height(rowHeight)
                                         )
                                         if (!isLast) {
                                             HorizontalDivider(
-                                                color = if (isGroupBoundary) {
-                                                    CountingTokens.GroupDivider
-                                                } else {
-                                                    CountingTokens.Divider
-                                                },
-                                                thickness = if (isGroupBoundary) 1.5.dp else 0.75.dp
+                                                color = CountingTokens.Divider,
+                                                thickness = 0.75.dp
                                             )
                                         }
                                     }

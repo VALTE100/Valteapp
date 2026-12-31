@@ -96,9 +96,9 @@ internal object LoginTokens {
     val Purple400 = Color(0xFF8B5CF6)
 
     val Background = Color(0xFFFFFFFF)
-    val Border = Color(0xFFE8E8EF)
+    val Border = Color(0xFFDDE0E7)
     val Divider = Color(0xFFE5E7EB)
-    val GoogleBorder = Color(0xFFDADCE0)
+    val GoogleBorder = Color(0xFFD5D9E2)
     val GooglePressedBg = Color(0xFFF7F7FA)
 
     val TextPrimary = Color(0xFF161822)
@@ -152,9 +152,8 @@ internal fun Modifier.loginEntrance(
 }
 
 /**
- * Organic purple gradient header strictly for Login screen:
- * two translucent wave layers (8-12% opacity) behind the main curve,
- * slow 24-second drift honoring reduced-motion, and sans-serif Valte wordmark.
+ * Clean, minimalist fintech purple brand header for the Login screen.
+ * Solid VALTE purple with a gentle bottom arc and crisp logo lockup — zero decorative dots or rings.
  */
 @Composable
 internal fun LoginWaveHeader(
@@ -163,21 +162,6 @@ internal fun LoginWaveHeader(
     modifier: Modifier = Modifier
 ) {
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val drift = if (reducedMotion) {
-        0f
-    } else {
-        val infiniteTransition = rememberInfiniteTransition(label = "login_wave_drift")
-        val anim by infiniteTransition.animateFloat(
-            initialValue = -1f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 24_000, easing = LinearEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "wave_drift_offset"
-        )
-        anim
-    }
 
     Box(
         modifier = modifier
@@ -188,113 +172,34 @@ internal fun LoginWaveHeader(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
-            val dx = drift * w * 0.045f
-
-            // Back translucent wave layer (~10% opacity)
-            val backWave = Path().apply {
-                moveTo(-w * 0.1f, 0f)
-                lineTo(w * 1.1f, 0f)
-                lineTo(w * 1.1f, h * 0.87f)
-                cubicTo(
-                    w * 0.72f + dx * 1.3f, h * 1.07f,
-                    w * 0.30f - dx * 0.8f, h * 0.72f,
-                    -w * 0.1f, h * 0.90f
-                )
-                close()
-            }
-            drawPath(
-                path = backWave,
-                color = LoginTokens.Purple500.copy(alpha = 0.10f)
-            )
-
-            // Secondary translucent wave layer (~12% opacity)
-            val midWave = Path().apply {
-                moveTo(-w * 0.1f, 0f)
-                lineTo(w * 1.1f, 0f)
-                lineTo(w * 1.1f, h * 0.83f)
-                cubicTo(
-                    w * 0.68f - dx, h * 0.99f,
-                    w * 0.28f + dx * 1.1f, h * 0.68f,
-                    -w * 0.1f, h * 0.85f
-                )
-                close()
-            }
-            drawPath(
-                path = midWave,
-                color = LoginTokens.Purple400.copy(alpha = 0.12f)
-            )
-
-            // Main organic purple-to-violet gradient wave
-            val mainWave = Path().apply {
+            val curvePath = Path().apply {
                 moveTo(0f, 0f)
                 lineTo(w, 0f)
-                lineTo(w, h * 0.79f)
-                cubicTo(
-                    w * 0.72f + dx * 0.7f, h * 0.97f,
-                    w * 0.28f + dx * 0.5f, h * 0.66f,
-                    0f, h * 0.83f
+                lineTo(w, h - 18.dp.toPx())
+                quadraticTo(
+                    w * 0.5f, h + 6.dp.toPx(),
+                    0f, h - 18.dp.toPx()
                 )
                 close()
             }
-            drawPath(
-                path = mainWave,
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        LoginTokens.Purple700,
-                        LoginTokens.Purple600,
-                        LoginTokens.Purple500,
-                        LoginTokens.Purple400
-                    ),
-                    start = Offset(0f, 0f),
-                    end = Offset(w, h)
-                )
-            )
-
-            // Soft subtle specular highlights, precision ring & dot-matrix accents
-            drawCircle(
-                color = Color.White.copy(alpha = 0.08f),
-                radius = w * 0.36f,
-                center = Offset(w * 0.88f + dx * 0.5f, h * 0.20f)
-            )
-            drawCircle(
-                color = Color.White.copy(alpha = 0.12f),
-                radius = w * 0.24f,
-                center = Offset(w * 0.88f + dx * 0.5f, h * 0.20f),
-                style = Stroke(width = 1.3.dp.toPx())
-            )
-            drawCircle(
-                color = Color.White.copy(alpha = 0.06f),
-                radius = w * 0.28f,
-                center = Offset(w * 0.14f - dx * 0.4f, h * 0.68f)
-            )
-            val dotSpacing = 15.dp.toPx()
-            for (r in 0 until 3) {
-                for (c in 0 until 5) {
-                    drawCircle(
-                        color = Color.White.copy(alpha = (0.20f - c * 0.03f - r * 0.03f).coerceAtLeast(0.04f)),
-                        radius = 1.5.dp.toPx(),
-                        center = Offset(w * 0.08f + c * dotSpacing, statusTop.toPx() + 18.dp.toPx() + r * dotSpacing)
-                    )
-                }
-            }
+            drawPath(path = curvePath, color = LoginTokens.Purple600)
         }
 
-        // Logo & wordmark vertically centered inside the purple area, using Plus Jakarta Sans
         Row(
             modifier = Modifier
                 .align(Alignment.Center)
-                .padding(top = statusTop * 0.55f, bottom = 14.dp),
+                .padding(top = statusTop * 0.6f, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
-            ValteLogoMark(size = 34.dp, lightMode = true)
+            ValteLogoMark(size = 30.dp, lightMode = true)
             Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = "Valte",
                 fontFamily = ValteSansFamily,
                 fontWeight = FontWeight.Bold,
-                fontSize = 26.sp,
-                letterSpacing = (-0.5).sp,
+                fontSize = 24.sp,
+                letterSpacing = (-0.4).sp,
                 color = Color.White
             )
         }
@@ -356,48 +261,33 @@ internal fun LoginFloatingField(
         label = "field_label_color"
     )
 
-    val outerShape = RoundedCornerShape(19.dp)
-    val innerShape = RoundedCornerShape(16.dp)
-    val focusRingColor = when {
-        isError -> LoginTokens.Red.copy(alpha = 0.18f)
-        isFocused -> LoginTokens.Purple500.copy(alpha = 0.20f)
-        else -> Color.Transparent
-    }
+    val innerShape = RoundedCornerShape(12.dp)
 
-    // 3dp focus ring wrapper around the 56dp field
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .border(width = 3.dp, color = focusRingColor, shape = outerShape)
-            .padding(3.dp)
+            .height(52.dp)
+            .clip(innerShape)
+            .background(LoginTokens.Background)
+            .border(
+                width = if (isFocused || isError) 1.5.dp else 1.dp,
+                color = borderColor,
+                shape = innerShape
+            )
     ) {
-        Box(
+        Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp)
-                .shadow(
-                    elevation = 4.dp,
-                    shape = innerShape,
-                    ambientColor = LoginTokens.Purple700.copy(alpha = 0.09f),
-                    spotColor = LoginTokens.Purple700.copy(alpha = 0.09f)
-                )
-                .clip(innerShape)
-                .background(LoginTokens.Background)
-                .border(width = 1.dp, color = borderColor, shape = innerShape)
+                .fillMaxSize()
+                .padding(start = 14.dp, end = if (isPassword) 2.dp else 14.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(start = 16.dp, end = if (isPassword) 4.dp else 16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = leadingIcon,
-                    contentDescription = leadingIconContentDescription,
-                    tint = LoginTokens.Purple500.copy(alpha = 0.70f),
-                    modifier = Modifier.size(21.dp)
-                )
-                Spacer(modifier = Modifier.width(12.dp))
+            Icon(
+                imageVector = leadingIcon,
+                contentDescription = leadingIconContentDescription,
+                tint = if (isFocused) LoginTokens.Purple600 else LoginTokens.TextSecondary,
+                modifier = Modifier.size(19.dp)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
 
                 Box(
                     modifier = Modifier
@@ -441,32 +331,31 @@ internal fun LoginFloatingField(
                     )
                 }
 
-                if (isPassword && onTogglePasswordVisibility != null) {
-                    IconButton(
-                        onClick = onTogglePasswordVisibility,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("login_password_toggle")
-                    ) {
-                        Crossfade(
-                            targetState = passwordVisible,
-                            animationSpec = tween(180),
-                            label = "eye_icon_crossfade"
-                        ) { visible ->
-                            Icon(
-                                imageVector = if (visible) Icons.Outlined.VisibilityOff
-                                else Icons.Outlined.Visibility,
-                                contentDescription = if (visible) "Hide password" else "Show password",
-                                tint = LoginTokens.TextSecondary,
-                                modifier = Modifier.size(21.dp)
-                            )
+                    if (isPassword && onTogglePasswordVisibility != null) {
+                        IconButton(
+                            onClick = onTogglePasswordVisibility,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("login_password_toggle")
+                        ) {
+                            Crossfade(
+                                targetState = passwordVisible,
+                                animationSpec = tween(180),
+                                label = "eye_icon_crossfade"
+                            ) { visible ->
+                                Icon(
+                                    imageVector = if (visible) Icons.Outlined.VisibilityOff
+                                    else Icons.Outlined.Visibility,
+                                    contentDescription = if (visible) "Hide password" else "Show password",
+                                    tint = LoginTokens.TextSecondary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                     }
                 }
             }
         }
-    }
-}
 
 /**
  * Full-width gradient pill Login button with 56dp height, soft purple shadow,
@@ -488,13 +377,13 @@ internal fun LoginGradientPillButton(
         animationSpec = tween(durationMillis = 120),
         label = "login_button_scale"
     )
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(12.dp)
     val interactive = enabled && !isLoading
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(54.dp)
+            .height(50.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -561,13 +450,13 @@ internal fun GoogleSignInButton(
         animationSpec = tween(durationMillis = 100),
         label = "google_button_bg"
     )
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(12.dp)
     val interactive = enabled && !isLoading
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .height(54.dp)
+            .height(50.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -583,7 +472,7 @@ internal fun GoogleSignInButton(
             .testTag(testTag),
         shape = shape,
         color = bgColor,
-        border = BorderStroke(1.5.dp, LoginTokens.GoogleBorder)
+        border = BorderStroke(1.dp, LoginTokens.GoogleBorder)
     ) {
         Row(
             modifier = Modifier.fillMaxSize(),

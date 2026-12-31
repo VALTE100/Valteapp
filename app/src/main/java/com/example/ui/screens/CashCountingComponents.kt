@@ -369,6 +369,54 @@ internal fun CountingColumnHeaderRow(
 }
 
 /**
+ * Slim 20dp micro-section label row separating BIRR and SANTIM groups in Petty Cash
+ * with an inline right-aligned group subtotal so tellers immediately distinguish notes vs coins.
+ */
+@Composable
+internal fun CountingGroupHeaderRow(
+    groupLabel: String,
+    subtotalMinor: Long,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(CountingTokens.PrimaryTint)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(20.dp)
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = groupLabel,
+                fontFamily = ValteSansFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 9.5.sp,
+                letterSpacing = 0.8.sp,
+                color = CountingTokens.Primary,
+                maxLines = 1,
+                softWrap = false
+            )
+            Text(
+                text = "ETB ${EtbFormatter.format(subtotalMinor, includeCurrency = false)}",
+                fontFamily = ValteSansFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 10.sp,
+                color = CountingTokens.Primary.copy(alpha = 0.85f),
+                style = TextStyle(fontFeatureSettings = "tnum"),
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+        HorizontalDivider(color = CountingTokens.GroupDivider, thickness = 0.75.dp)
+    }
+}
+
+/**
  * Compact, high-precision banking denomination row shared across Bundle Cash and Petty Cash.
  * - Left:   "200 ETB" / "0.50 ETB" (crisp tabular numeral + muted ETB suffix).
  * - Middle: Centered whole-number input, blank when zero, neutral border when unfocused,
