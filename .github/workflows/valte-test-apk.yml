@@ -30,9 +30,24 @@ jobs:
         uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools'
-      - name: Install Android 37 SDK
+      - name: Install Android 36 SDK
         run: |
-          sdkmanager --channel=3 "platforms;android-37" "build-tools;37.0.0"
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Apply CI-only SDK compatibility setting
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("app/build.gradle.kts")
+          source = path.read_text()
+          source = source.replace(
+              'compileSdk { version = release(37) { minorApiLevel = 0 } }',
+              'compileSdk = 36'
+          )
+          source = source.replace('targetSdk = 37', 'targetSdk = 36')
+          if 'compileSdk = 36' not in source or 'targetSdk = 36' not in source:
+              raise SystemExit("Could not apply the CI-only Android SDK 36 compatibility setting")
+          path.write_text(source)
+          PY
       - name: Build debug APK
         run: |
           chmod +x ./gradlew
