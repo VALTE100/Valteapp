@@ -1,9 +1,13 @@
 package com.example
 
+import android.Manifest
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
@@ -30,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -52,11 +57,14 @@ import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SplashScreen
 import com.example.ui.theme.ValtePrimaryText
 import com.example.ui.theme.ValteTheme
+import com.example.util.CashStatusNotification
+import com.example.util.CashStatusNotifier
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        CashStatusNotifier.ensureChannel(applicationContext)
 
         val db = ValteDatabase.getInstance(applicationContext)
         val repository = LocalValteRepository(
@@ -79,11 +87,34 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun ValteAppRoot(factory: ValteViewModelFactory) {
+    val context = LocalContext.current
     val viewModel: ValteViewModel = viewModel(factory = factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var hasAnimatedHomeBalance by rememberSaveable { mutableStateOf(false) }
+    var awaitingNotificationPermission by remember { mutableStateOf<CashStatusNotification?>(null) }
     val homeEasing = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val pending = awaitingNotificationPermission
+        awaitingNotificationPermission = null
+        if (granted && pending != null) {
+            CashStatusNotifier.postCashStatusNotification(context, pending)
+        }
+    }
+
+    LaunchedEffect(state.pendingCashNotification) {
+        val pending = state.pendingCashNotification ?: return@LaunchedEffect
+        viewModel.clearPendingCashNotification()
+        if (CashStatusNotifier.hasNotificationPermission(context)) {
+            CashStatusNotifier.postCashStatusNotification(context, pending)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            awaitingNotificationPermission = pending
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
 
     LaunchedEffect(state.feedbackMessage) {
         val message = state.feedbackMessage

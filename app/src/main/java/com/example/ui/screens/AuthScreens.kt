@@ -172,7 +172,7 @@ fun LoginScreen(
             .fillMaxSize()
             .background(LoginTokens.Background)
     ) {
-        val headerHeight = (maxHeight * 0.265f).coerceIn(190.dp, 240.dp)
+        val headerHeight = (maxHeight * 0.245f).coerceIn(170.dp, 224.dp)
 
         Column(
             modifier = Modifier
@@ -191,11 +191,10 @@ fun LoginScreen(
                 modifier = Modifier
                     .widthIn(max = 460.dp)
                     .fillMaxWidth()
-                    .weight(1f, fill = true)
                     .padding(horizontal = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
 
                 // Title block (28sp / 700 + 16sp #5B6475)
                 Column(
@@ -376,12 +375,12 @@ fun LoginScreen(
                     testTag = "login_google_error_banner"
                 )
 
-                Spacer(modifier = Modifier.weight(1f))
+                Spacer(modifier = Modifier.height(14.dp))
 
-                // Bottom anchored "New here? Create Account" (24dp above gesture bar)
+                // Bottom "New here? Create Account" (always visible above gesture / 3-button nav bar)
                 Row(
                     modifier = Modifier
-                        .padding(top = 8.dp, bottom = 24.dp)
+                        .padding(top = 4.dp, bottom = 20.dp)
                         .loginEntrance(stepIndex = 8, reducedMotion = reducedMotion),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
