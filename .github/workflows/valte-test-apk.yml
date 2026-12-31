@@ -1,0 +1,61 @@
+name: VALTE latest test APK
+
+on:
+  push:
+    branches:
+      - build/dec31-latest-test
+    paths:
+      - 'app/**'
+      - 'gradle/**'
+      - '*.gradle.kts'
+      - 'gradle.properties'
+      - '.github/workflows/valte-test-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout latest test source
+        uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - name: Install Android 36 SDK
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Apply CI-only SDK compatibility setting
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("app/build.gradle.kts")
+          source = path.read_text()
+          source = source.replace(
+              'compileSdk { version = release(37) { minorApiLevel = 0 } }',
+              'compileSdk = 36'
+          )
+          source = source.replace('targetSdk = 37', 'targetSdk = 36')
+          if 'compileSdk = 36' not in source or 'targetSdk = 36' not in source:
+              raise SystemExit("Could not apply the CI-only Android SDK 36 compatibility setting")
+          path.write_text(source)
+          PY
+      - name: Build debug APK
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon clean assembleDebug
+      - name: Upload test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: VALTE-dec31-latest-test-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
